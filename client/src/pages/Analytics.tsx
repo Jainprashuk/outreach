@@ -513,12 +513,16 @@ export default function Analytics() {
   // Everything derived from contacts, computed on the server
   // (GET /api/contacts/analytics-summary) — the contacts themselves never come down.
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  // Set when the summary fails to load, so the page says so instead of loading forever.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadSummary = async () => {
     setRefreshing(true);
+    setLoadError(null);
     try {
       await Promise.all([loadAnalyticsSummaryApi().then(setSummary), app.loadTemplates()]);
     } catch (err: any) {
+      setLoadError(err.message || 'Something went wrong');
       toast('Could not load analytics: ' + err.message, 'error');
     } finally {
       setRefreshing(false);
@@ -779,7 +783,21 @@ export default function Analytics() {
   );
 
   let content: React.ReactNode;
-  if (waiting) {
+  if (waiting && loadError && !summary) {
+    content = (
+      <div className="an-card"><div className="an-card-body">
+        <div className="an-empty">
+          <i className="ti ti-alert-triangle" />
+          Could not load analytics: {loadError}
+          <div style={{ marginTop: 12 }}>
+            <button type="button" className="btn btn-sm" onClick={loadSummary} disabled={refreshing}>
+              <i className="ti ti-refresh" /> {refreshing ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        </div>
+      </div></div>
+    );
+  } else if (waiting) {
     content = (
       <>
         <div className="stat-grid" aria-busy="true">
@@ -828,7 +846,6 @@ export default function Analytics() {
                 <div className="adm-nav-group">{g.group}</div>
                 {g.items.map(n => (
                   <button key={n.id} type="button" className={'adm-nav-item' + (view === n.id ? ' on' : '')}
-                    title={n.label} aria-label={n.label}
                     aria-current={view === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
                     <i className={'ti ' + n.icon} aria-hidden="true" />
                     <span className="adm-nav-label">{n.label}</span>

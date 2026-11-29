@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { RefreshBar, Refreshing } from './RefreshBar';
 import { useToast } from '../context/ToastContext';
+import { INTERVIEW_STATUS_LABELS } from '../lib/interviews';
+import type { InterviewStatus } from '../lib/api';
 import {
   reportApi, reportPdfUrl, reportWeeksApi, emailReportApi,
   type ReportPeriodQuery, type ReportStats, type ReportHeadline,
@@ -221,7 +223,8 @@ export default function ReportsPanel({ fetcher, adminMode = false, upcomingInter
                     ['Bounced', report.outreach.bounced], ['Failed to send', report.outreach.failed],
                     ['Leads added', report.pipeline.leadsAdded], ['Leads applied to', report.pipeline.leadsApplied],
                     ['Job applications (all platforms)', report.pipeline.naukriApplied], ['New interview entries', report.pipeline.interviewsNew],
-                    ...report.pipeline.interviewMoves.map(m => [`Interviews moved to “${m.status}”`, m.n] as const),
+                    ...report.pipeline.interviewMoves.map(m => [`Interviews moved to “${INTERVIEW_STATUS_LABELS[m.status as InterviewStatus] || m.status}”`, m.n] as const),
+                    ...(report.discover ? [['People found with Discover', report.discover.found], ['Discover people moved to outreach', report.discover.moved]] as const : []),
                     ...(report.naukri && (report.naukri.applied || report.naukri.skipped || report.naukri.failed) ? [
                       ['Job platforms: skipped / failed attempts', `${n(report.naukri.skipped)} / ${n(report.naukri.failed)}`],
                       ...(report.naukri.aiAsked ? [['Job platforms: questions answered by AI', `${n(report.naukri.aiAnswered)} of ${n(report.naukri.aiAsked)}`]] : []),
@@ -284,6 +287,23 @@ export default function ReportsPanel({ fetcher, adminMode = false, upcomingInter
             <div className="an-card">
               <div className="an-card-head"><div className="an-card-title"><i className="ti ti-calendar-event" /> Coming up</div></div>
               <div className="an-card-body">
+                {report.todo && (() => {
+                  const t = report.todo;
+                  const items = [
+                    t.quietInterviews ? `${n(t.quietInterviews)} interview${t.quietInterviews === 1 ? ' has' : 's have'} gone quiet for 3+ days` : '',
+                    t.followUpDue ? `${n(t.followUpDue)} contact${t.followUpDue === 1 ? ' is' : 's are'} due a follow-up` : '',
+                    t.jobsToReview ? `${n(t.jobsToReview)} job${t.jobsToReview === 1 ? ' is' : 's are'} waiting for your review` : '',
+                    t.approvals ? `${n(t.approvals)} contact${t.approvals === 1 ? ' is' : 's are'} waiting for approval` : '',
+                    t.failedSends ? `${n(t.failedSends)} send${t.failedSends === 1 ? '' : 's'} failed` : '',
+                    ...t.failedCampaigns.map(c => `Campaign "${c}" stopped with an error`),
+                  ].filter(Boolean);
+                  return items.length ? (
+                    <div style={{ fontSize: 12.5, marginBottom: 10 }}>
+                      <div className="sr-h3" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--text3)', marginBottom: 4 }}>To do now</div>
+                      {items.map(x => <div key={x} style={{ marginTop: 3 }}>• {x}</div>)}
+                    </div>
+                  ) : null;
+                })()}
                 {!report.upcomingInterviews.length && !report.waiting.count && <div className="an-empty">Nothing scheduled and no replies waiting on you.</div>}
                 {report.upcomingInterviews.map(i => (
                   <div key={`${i.name}${i.interviewAt}`} style={{ fontSize: 12.5, marginBottom: 6 }}>

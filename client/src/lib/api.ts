@@ -2190,6 +2190,12 @@ export interface ReportStats {
   upcomingInterviews: Array<{ name: string; company: string; role: string; round: string; interviewAt: string }>;
   /** First sends / replies / bounces by where the contact came from. Absent on older servers. */
   naukri?: { applied: number; skipped: number; failed: number; autoApproved: number; aiAsked: number; aiAnswered: number; viewed: number; shortlisted: number; notShortlisted: number };
+  /** Interviews that reached an outcome in the period. */
+  outcomes?: { selected: number; rejected: number };
+  /** People Discover found / moved to outreach in the period. */
+  discover?: { found: number; moved: number };
+  /** What is waiting on you as the report was built (a snapshot, not the period). */
+  todo?: { followUpDue: number; approvals: number; failedSends: number; quietInterviews: number; jobsToReview: number; failedCampaigns: string[] };
   bySource?: Array<{ key: 'outreach' | 'lead' | 'discover' | 'library' | 'naukri'; label: string; sent: number; replies: number; bounced: number; replyRate: number }>;
 }
 
