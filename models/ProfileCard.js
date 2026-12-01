@@ -36,6 +36,18 @@ const profileCardSchema = new mongoose.Schema({
   location: { type: String, default: '' },
   bio: { type: String, default: '' },
   photoUrl: { type: String, default: '' },
+  // An uploaded photo (the editor crops it square and shrinks it to 400×400 JPEG
+  // before sending). Wins over photoUrl. Served at /u/<handle>/photo; `data` is
+  // left out of every read that doesn't need it, and out of toJSON.
+  photo: {
+    type: new mongoose.Schema({
+      data: { type: Buffer, required: true },
+      contentType: { type: String, required: true },
+      size: { type: Number, required: true },
+      at: { type: Date, default: Date.now },
+    }, { _id: false }),
+    default: null,
+  },
   // open | casual | closed | '' (not shown)
   status: { type: String, enum: ['open', 'casual', 'closed', ''], default: '' },
   statusNote: { type: String, default: '' },   // "30-day notice · Bangalore / Remote"
@@ -90,6 +102,7 @@ profileCardSchema.set('toJSON', {
     ret.id = ret._id.toString();
     delete ret._id;
     delete ret.__v;
+    if (ret.photo) ret.photo = { size: ret.photo.size, at: ret.photo.at };
     return ret;
   },
 });

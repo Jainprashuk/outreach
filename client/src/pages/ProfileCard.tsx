@@ -5,6 +5,7 @@ import CardAnalytics from '../components/CardAnalytics';
 import CompletenessMeter from '../components/profileCard/CompletenessMeter';
 import StatsPanel from '../components/profileCard/StatsPanel';
 import VersionsPanel from '../components/profileCard/VersionsPanel';
+import PhotoField from '../components/profileCard/PhotoField';
 import { useToast } from '../context/ToastContext';
 import { useApp } from '../context/AppContext';
 import {
@@ -17,7 +18,8 @@ import '../styles/settings-redesign.css';
 import '../styles/profile-card.css';
 
 // What the user edits and saves. Stats and link health are written by the server only.
-const persisted = (d: ProfileCardData) => JSON.stringify({ ...d, stats: undefined, linkHealth: undefined });
+// The uploaded photo is saved on upload, so it isn't an unsaved change either.
+const persisted = (d: ProfileCardData) => JSON.stringify({ ...d, stats: undefined, linkHealth: undefined, photo: undefined });
 
 const tmpId = () => Math.random().toString(16).slice(2, 10).padEnd(8, '0');
 
@@ -70,7 +72,7 @@ export default function ProfileCard() {
   const set = <K extends keyof ProfileCardData>(k: K, v: ProfileCardData[K]) => setDraft(d => (d ? { ...d, [k]: v } : d));
 
   // Live preview: the server renders the same page visitors get.
-  const previewKey = draft ? `${persisted(draft)}|${previewVariant}|${stats.refreshedAt || ''}` : '';
+  const previewKey = draft ? `${persisted(draft)}|${previewVariant}|${stats.refreshedAt || ''}|${draft.photo?.at || ''}` : '';
   useEffect(() => {
     if (!draft) return;
     const ac = new AbortController();
@@ -298,13 +300,12 @@ export default function ProfileCard() {
               <div><label className="form-label">Name</label><input type="text" maxLength={80} value={draft.name} onChange={e => set('name', e.target.value)} /></div>
               <div><label className="form-label">Headline</label><input type="text" maxLength={120} value={draft.headline} placeholder="SDE-2 · Backend · 3 yrs" onChange={e => set('headline', e.target.value)} /></div>
               <div><label className="form-label">Location</label><input type="text" maxLength={80} value={draft.location} placeholder="Bangalore · open to remote" onChange={e => set('location', e.target.value)} /></div>
-              <div><label className="form-label">Photo URL</label><input type="url" maxLength={500} value={draft.photoUrl} placeholder="https://… (blank shows your initials)" onChange={e => set('photoUrl', e.target.value.trim())} />
-                {!draft.photoUrl && draft.links.find(l => l.platform === 'github' && l.url) && (
-                  <button className="btn btn-sm" style={{ marginTop: 6 }} type="button"
-                    onClick={() => set('photoUrl', `${draft.links.find(l => l.platform === 'github')!.url.replace(/\/$/, '')}.png`)}>
-                    <i className="ti ti-brand-github" /> Use my GitHub photo
-                  </button>)}
-              </div>
+              <PhotoField draft={draft} saved={!!savedCard.id}
+                onUrl={url => set('photoUrl', url)}
+                onPhoto={photo => {
+                  setDraft(d => (d ? { ...d, photo } : d));
+                  setView(v => (v ? { ...v, card: { ...v.card, photo } } : v));
+                }} />
               <div>
                 <label className="form-label">Job search</label>
                 <select value={draft.status} onChange={e => set('status', e.target.value as ProfileCardData['status'])}>

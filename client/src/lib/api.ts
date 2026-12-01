@@ -2955,6 +2955,8 @@ export interface CardProject { id: string; title: string; blurb: string; url: st
 export interface ProfileCardData {
   id: string | null; handle: string; published: boolean; indexable: boolean;
   name: string; headline: string; location: string; bio: string; photoUrl: string;
+  /** The uploaded photo (wins over photoUrl); saved on upload, not with the card. */
+  photo?: { size: number; at: string } | null;
   status: '' | 'open' | 'casual' | 'closed'; statusNote: string; skills: string[];
   links: CardLink[]; projects: CardProject[]; showResume: boolean;
   theme: { preset: string; accent: string };
@@ -3011,3 +3013,12 @@ export const aiFillCardApi = (section: CardFillSection, card: ProfileCardData) =
   apiFetch<{ patch: Partial<ProfileCardData>; provider: string | null; note: string | null }>('/api/profile-card/ai-fill', {
     method: 'POST', body: JSON.stringify({ section, card: { ...card, stats: undefined, linkHealth: undefined } }),
   });
+export async function uploadCardPhotoApi(blob: Blob): Promise<{ photo: { size: number; at: string } }> {
+  const fd = new FormData();
+  fd.append('photo', blob, 'photo.jpg');
+  const res = await fetch(`${API_BASE}/api/profile-card/photo`, { method: 'POST', body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+  return data;
+}
+export const deleteCardPhotoApi = () => apiFetch<{ photo: null }>('/api/profile-card/photo', { method: 'DELETE' });

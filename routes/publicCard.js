@@ -18,7 +18,8 @@ const router = express.Router();
 async function loadPublic(handle) {
   const h = String(handle || '').toLowerCase();
   if (!/^[a-z0-9-]{3,30}$/.test(h)) return null;
-  const card = await ProfileCard.findOne({ handle: h, published: true }).lean();
+  // Never the photo bytes here: only /photo and /og.png need them.
+  const card = await ProfileCard.findOne({ handle: h, published: true }, { 'photo.data': 0 }).lean();
   if (!card) return null;
   const user = await User.findById(card.userId, { status: 1, apps: 1 }).lean();
   if (!user || user.status === 'disabled' || !hasApp(user)) return null;
@@ -64,11 +65,25 @@ router.get('/:handle/og.png', async (req, res) => {
   try {
     const card = await loadPublic(req.params.handle);
     if (!card) return res.status(404).end();
+    if (card.photo) card.photo = (await ProfileCard.findById(card._id, { photo: 1 }).lean()).photo;
     const png = await share.ogPng(card);
     res.set('Cache-Control', 'public, max-age=3600');
     res.type('png').send(png);
   } catch (err) {
     console.error('[profile-card] og image failed:', err.message);
+    res.status(500).end();
+  }
+});
+
+// The uploaded photo. Its URL carries ?v=<upload time>, so it can be cached for good.
+router.get('/:handle/photo', async (req, res) => {
+  try {
+    const card = await loadPublic(req.params.handle);
+    if (!card || !card.photo) return res.status(404).end();
+    const { photo } = await ProfileCard.findById(card._id, { photo: 1 }).lean();
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.type(photo.contentType).send(Buffer.from(photo.data.buffer || photo.data));
+  } catch (err) {
     res.status(500).end();
   }
 });

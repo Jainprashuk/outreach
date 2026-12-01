@@ -1,4 +1,5 @@
 const express = require('express');
+const multer = require('multer');
 const crypto = require('crypto');
 const ProfileCard = require('../models/ProfileCard');
 const Settings = require('../models/Settings');
@@ -130,7 +131,7 @@ async function view(card, userId) {
 // GET /api/profile-card — the card, or an unsaved starting point when there is none.
 router.get('/', async (req, res) => {
   try {
-    let card = await ProfileCard.findOne({ userId: req.userId }).lean();
+    let card = await ProfileCard.findOne({ userId: req.userId }, { 'photo.data': 0 }).lean();
     if (!card) {
       const [settings, user] = await Promise.all([
         Settings.findOne({ userId: req.userId }, { senderName: 1 }).lean(),
@@ -139,7 +140,7 @@ router.get('/', async (req, res) => {
       const name = (settings && settings.senderName && settings.senderName !== 'Your Name') ? settings.senderName : (user && user.name) || '';
       card = {
         id: null, handle: await suggestHandle(name || (user && user.email)), published: false, indexable: false,
-        name, headline: '', location: '', bio: '', photoUrl: '', status: '', statusNote: '', skills: [],
+        name, headline: '', location: '', bio: '', photoUrl: '', photo: null, status: '', statusNote: '', skills: [],
         links: [], projects: [], showResume: false, theme: { preset: 'clean', accent: '#4f46e5' },
         stats: {}, showStats: { github: true, leetcode: true, codeforces: true }, linkHealth: {}, variants: [],
       };
@@ -178,7 +179,7 @@ router.put('/', async (req, res) => {
     const card = await ProfileCard.findOneAndUpdate(
       { userId: req.userId },
       { $set: update, $setOnInsert: { userId: req.userId } },
-      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true },
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true, projection: { 'photo.data': 0 } },
     );
     res.json(await view(card.toJSON(), req.userId));
 
@@ -214,8 +215,12 @@ router.post('/preview', async (req, res) => {
     }
     const handle = draft.handle || 'preview';
     // Stats and their freshness live on the saved card, not in the draft.
-    const saved = await ProfileCard.findOne({ userId: req.userId }, { stats: 1 }).lean();
+    const saved = await ProfileCard.findOne({ userId: req.userId }, { stats: 1, photo: 1 }).lean();
     draft.stats = (saved && saved.stats) || {};
+    // The iframe preview can't fetch an unpublished card's photo, so it goes in inline.
+    const inlinePhoto = saved && saved.photo
+      ? `data:${saved.photo.contentType};base64,${Buffer.from(saved.photo.data.buffer || saved.photo.data).toString('base64')}`
+      : null;
     let shown = draft;
     const slug = String((req.body && req.body.previewVariant) || '');
     if (slug) shown = applyVariant(draft, slug) || draft;
@@ -223,6 +228,7 @@ router.post('/preview', async (req, res) => {
       url: cardUrl(handle),
       hasResume: draft.showResume && await hasResume(req.userId),
       preview: !draft.published,
+      photo: inlinePhoto,
     });
     res.type('html').send(html);
   } catch (err) {
@@ -259,6 +265,58 @@ router.post('/check-links', async (req, res) => {
     if (!card) return res.status(404).json({ error: 'Save the card first' });
     if (tooSoon(`links:${req.userId}`)) return res.status(429).json({ error: 'Checked a moment ago. Try again in a minute.' });
     res.json({ linkHealth: await checkCardLinks(card._id) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Photo upload ───────────────────────────────────────────────────────────
+// The editor crops and shrinks the photo to a 400×400 JPEG before sending, so
+// anything big here is not from the editor. The bytes are checked, not just the
+// declared type: this file is served publicly from our origin.
+const PHOTO_MAX = 600 * 1024;
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: PHOTO_MAX, files: 1 } });
+const sniffImage = (buf) => {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  return null;
+};
+
+// POST /api/profile-card/photo (multipart "photo") — set the uploaded photo.
+router.post('/photo', (req, res) => {
+  photoUpload.single('photo')(req, res, async (err) => {
+    try {
+      if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is too large. Pick a smaller one.' : err.message });
+      if (!req.file) return res.status(400).json({ error: 'No photo received' });
+      const type = sniffImage(req.file.buffer);
+      if (!type) return res.status(400).json({ error: 'The photo must be a JPEG or PNG image.' });
+      const photo = { data: req.file.buffer, contentType: type, size: req.file.size, at: new Date() };
+      const card = await ProfileCard.findOneAndUpdate({ userId: req.userId }, { $set: { photo } }, { returnDocument: 'after', projection: { 'photo.data': 0 } });
+      if (!card) return res.status(400).json({ error: 'Save the card once first, then add a photo.' });
+      res.json({ photo: { size: photo.size, at: photo.at } });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+});
+
+// GET /api/profile-card/photo — the owner's own photo, for the editor (works before publishing).
+router.get('/photo', async (req, res) => {
+  try {
+    const card = await ProfileCard.findOne({ userId: req.userId }, { photo: 1 }).lean();
+    if (!card || !card.photo) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=31536000, immutable');
+    res.type(card.photo.contentType).send(Buffer.from(card.photo.data.buffer || card.photo.data));
+  } catch (err) {
+    res.status(500).end();
+  }
+});
+
+// DELETE /api/profile-card/photo — back to the linked photo, or initials.
+router.delete('/photo', async (req, res) => {
+  try {
+    await ProfileCard.updateOne({ userId: req.userId }, { $set: { photo: null } });
+    res.json({ photo: null });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
