@@ -57,6 +57,15 @@ const loadFlag = (key: string, fallback: boolean) => {
 };
 const saveFlag = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* ignore */ } };
 
+// The Tabler webfont has no filled icons, so the star is drawn inline: outline when off,
+// filled when on (Tabler's star path).
+const StarIcon = ({ on }: { on: boolean }) => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style={{ display: 'block' }}
+    fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z" />
+  </svg>
+);
+
 const isTab = (v: string | null): v is Tab => !!v && TABS.some(([k]) => k === v);
 
 const fmtDateTime = (d: string) => new Date(d).toLocaleString('en-US', {
@@ -531,7 +540,7 @@ export default function Mailbox() {
                             aria-pressed={!!contact.important}
                             title={contact.important ? 'Important (starred in Gmail too)' : 'Mark important'}
                             onClick={e => { e.stopPropagation(); toggleImportant(contact); }}>
-                            <i className={`ti ${contact.important ? 'ti-star-filled' : 'ti-star'}`} />
+                            <StarIcon on={!!contact.important} />
                           </button>
                           <span className="mailbox-row-time">{fmtDateTime(last?.at || lastActivityAt(contact))}</span>
                         </span>
@@ -577,7 +586,7 @@ export default function Mailbox() {
                       aria-pressed={!!selected.important} onClick={() => toggleImportant(selected)}
                       aria-label={selected.important ? 'Remove from important' : 'Mark important'}
                       title={selected.important ? 'Important — starred in Gmail too (S)' : 'Mark important (S)'}>
-                      <i className={`ti ${selected.important ? 'ti-star-filled' : 'ti-star'}`} />
+                      <StarIcon on={!!selected.important} />
                     </button>
                     <a className="btn btn-sm" href={gmailUrl(selected, app.sender.email)} target="_blank" rel="noreferrer"
                       title="Opens this conversation in Gmail, signed in as the account you send from">
