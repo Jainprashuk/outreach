@@ -140,6 +140,30 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/contacts/sent?page=&limit=&q= — the Mailbox's Sent tab: every contact this
+// app has emailed, newest send first, one page at a time (it can be thousands, so it is
+// never part of ?view=mailbox). `q` matches name, email or company.
+router.get('/sent', async (req, res) => {
+  try {
+    const filter = { ...BASE_FILTER, userId: req.userId, lastSentAt: { $ne: null } };
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: re }, { email: re }, { company: re }];
+    }
+    const p = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const l = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const [total, contacts] = await Promise.all([
+      Contact.countDocuments(filter),
+      Contact.find(filter, { 'thread.html': 0 }).sort({ lastSentAt: -1, _id: -1 })
+        .skip((p - 1) * l).limit(l).lean(),
+    ]);
+    res.json({ contacts: contacts.map(serialize), total, page: p, pages: Math.ceil(total / l) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/contacts/list — one page of the Dashboard / Contacts table, with the
 // tab counts, filtered and sorted on the server by lib/contactList.js (a port of
 // the browser code that used to do this over every contact).

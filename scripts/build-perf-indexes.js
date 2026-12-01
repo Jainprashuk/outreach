@@ -21,6 +21,7 @@ const apply = process.argv.includes('--apply');
 const INDEXES = [
   ['leads',        { userId: 1, fitScore: -1, createdAt: -1 }],   // GET /api/leads
   ['contacts',     { userId: 1, status: 1, createdAt: -1 }],     // contact tabs
+  ['contacts',     { userId: 1, lastSentAt: -1 }],               // Mailbox Sent tab
   ['campaigns',    { userId: 1, createdAt: -1 }],                // GET /api/campaigns
   ['sendjobs',     { userId: 1, status: 1, createdAt: -1 }],     // /active, /active-all
   ['sendjobs',     { userId: 1, 'items.processedAt': 1 }],       // sent-24h, headroom, timeline

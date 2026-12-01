@@ -202,6 +202,10 @@ export const loadContactEmailsApi = () => apiFetch<{ emails: string[] }>('/api/c
 export const loadContactCompaniesApi = () => apiFetch<{ companies: { company: string; n: number }[] }>('/api/contacts/companies');
 /** Only the contacts the Mailbox can show (queued or with an inbound message) — same objects as loadContactsApi. */
 export const loadMailboxContactsApi = () => apiFetch<Contact[]>('/api/contacts?view=mailbox');
+/** The Mailbox's Sent tab: one page of the contacts this app emailed, newest send first. */
+export const loadSentContactsApi = ({ page = 1, limit = 50, q = '' }: { page?: number; limit?: number; q?: string } = {}) =>
+  apiFetch<{ contacts: Contact[]; total: number; page: number; pages: number }>(
+    `/api/contacts/sent?page=${page}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
 /** Every contact, carrying only the fields the Analytics page reads. Never put these in the app store. */
 /** Only the contacts Send step 3 reads (approved + queued, or pending) — same objects as loadContactsApi. */
 export const loadSendContactsApi = () => apiFetch<Contact[]>('/api/contacts?view=send');

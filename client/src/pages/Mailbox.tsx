@@ -3,7 +3,8 @@
 // (lib/actionQueue.js, via ActionQueueContext). This page never works a bucket out itself:
 // it takes the server's ids in the server's order and joins them onto the contacts already
 // loaded — only those it can show (GET /api/contacts?view=mailbox), not every contact.
-// "All" is the plain conversation list, newest message first.
+// "All" is the plain conversation list, newest message first. "Sent" is every contact this
+// app emailed, paged from the server (GET /api/contacts/sent) and kept out of the store.
 //
 // Renders each message's plain-text body only (never `html`) — no sanitizer needed since
 // nothing is ever injected into the DOM as markup.
@@ -19,15 +20,16 @@ import { useApp } from '../context/AppContext';
 import { useActionQueue } from '../context/ActionQueueContext';
 import { useToast } from '../context/ToastContext';
 import {
-  backfillReplyCountApi, backfillRepliesApi,
+  backfillReplyCountApi, backfillRepliesApi, loadSentContactsApi,
   type ActionBucket, type ActionItem, type ActionOp, type Contact, type ReplyCategory, type ThreadEntry,
 } from '../lib/api';
 import { CATEGORY_OPTIONS, actionReasonLabel, relativeDay } from '../lib/format';
 import '../styles/mailbox-redesign.css';
 
-type Tab = ActionBucket | 'important' | 'all';
-// Tabs listed in the browser from the loaded contacts, not from the server's action queue.
-const isListTab = (t: Tab) => t === 'important' || t === 'all';
+type Tab = ActionBucket | 'important' | 'all' | 'sent';
+// Tabs not drawn from the server's action queue (no done/snooze selection).
+const isListTab = (t: Tab) => t === 'important' || t === 'all' || t === 'sent';
+const SENT_PAGE = 50;
 
 const TABS: [Tab, string, string][] = [
   ['needs-you', 'Needs you', 'ti-bell-ringing'],
@@ -37,6 +39,7 @@ const TABS: [Tab, string, string][] = [
   ['done', 'Done', 'ti-circle-check'],
   ['important', 'Important', 'ti-star'],
   ['all', 'All', 'ti-inbox'],
+  ['sent', 'Sent', 'ti-send'],
 ];
 
 const EMPTY: Record<Tab, string> = {
@@ -47,6 +50,7 @@ const EMPTY: Record<Tab, string> = {
   done: 'Nothing is marked done yet.',
   important: 'Nothing starred yet. Star a conversation here or in Gmail and it lands here.',
   all: 'No conversations yet — thread capture starts with your next reply or mailbox check.',
+  sent: 'Nothing sent yet — emails you send from Outreach show up here.',
 };
 
 const OP_DONE_LABEL: Record<ActionOp, string> = { done: 'Marked done', snooze: 'Snoozed', reopen: 'Moved to Needs you' };
@@ -76,6 +80,8 @@ const fmtDay = (d: string) => new Date(d).toLocaleDateString('en-US', { month: '
 const byNewest = (a: ThreadEntry, b: ThreadEntry) => new Date(b.at).getTime() - new Date(a.at).getTime();
 const lastEntry = (c: Contact): ThreadEntry | undefined => [...(c.thread || [])].sort(byNewest)[0];
 const lastActivityAt = (c: Contact) => lastEntry(c)?.at || c.repliedAt || c.updatedAt;
+const lastOutbound = (c: Contact): ThreadEntry | undefined =>
+  (c.thread || []).filter(t => t.direction === 'outbound').sort(byNewest)[0];
 
 // A snooze ends at 9am local, so the item is there when the day starts rather than at
 // whatever minute you happened to press the button.
@@ -104,7 +110,8 @@ function reasonLine(i: ActionItem, now: Date) {
 // everything from them. authuser picks the right account when several are signed in.
 function gmailUrl(c: Contact, account: string) {
   const inbound = (c.thread || []).filter(t => t.direction === 'inbound' && t.messageId).sort(byNewest)[0];
-  const q = inbound?.messageId ? `rfc822msgid:${inbound.messageId}` : `from:${c.email}`;
+  // Never replied: what's in Gmail is what you sent them.
+  const q = inbound?.messageId ? `rfc822msgid:${inbound.messageId}` : c.repliedAt ? `from:${c.email}` : `to:${c.email}`;
   const base = account ? `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}` : 'https://mail.google.com/mail/u/0/';
   return `${base}#search/${encodeURIComponent(q)}`;
 }
@@ -131,6 +138,13 @@ export default function Mailbox() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
+  // Sent tab — its own paged list, searched on the server.
+  const [sentList, setSentList] = useState<Contact[]>([]);
+  const [sentPage, setSentPage] = useState(0);
+  const [sentPages, setSentPages] = useState(0);
+  const [sentTotal, setSentTotal] = useState<number | null>(null);
+  const [sentLoading, setSentLoading] = useState(false);
+  const sentReq = useRef(0);
 
   const [listOpen, setListOpen] = useState(() => loadFlag('mbx.list', true));
   const [ctxOpen, setCtxOpen] = useState(() => loadFlag('mbx.ctx', false));
@@ -146,6 +160,39 @@ export default function Mailbox() {
     setCtxOpen(next); saveFlag('mbx.ctx', next);
     if (next && listOpen) { setListOpen(false); saveFlag('mbx.list', false); }
   };
+
+  const loadSent = async (page: number, q: string) => {
+    const req = ++sentReq.current;
+    setSentLoading(true);
+    try {
+      const r = await loadSentContactsApi({ page, limit: SENT_PAGE, q: q.trim() });
+      if (req !== sentReq.current) return; // a newer search replaced this one
+      setSentList(prev => {
+        if (page === 1) return r.contacts;
+        const have = new Set(prev.map(c => c.id));
+        return [...prev, ...r.contacts.filter(c => !have.has(c.id))];
+      });
+      setSentPage(r.page);
+      setSentPages(r.pages);
+      setSentTotal(r.total);
+    } catch (err: any) {
+      if (req !== sentReq.current) return;
+      toast('Could not load sent mail: ' + err.message, 'error');
+      setSentTotal(t => t ?? 0); // leave the loading state either way
+    } finally {
+      if (req === sentReq.current) setSentLoading(false);
+    }
+  };
+
+  // First page when the tab opens, and again (debounced) whenever the search changes.
+  useEffect(() => {
+    if (tab !== 'sent') return;
+    const t = setTimeout(() => loadSent(1, search), search ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [tab, search]);
+
+  // Keep a Sent row in step with a change made to the same contact (star, read).
+  const patchSent = (c: Contact) => setSentList(prev => prev.map(x => (x.id === c.id ? { ...x, ...c } : x)));
 
   const refreshBackfillCount = () => backfillReplyCountApi().then(r => setBackfillCount(r.count)).catch(() => {});
 
@@ -219,6 +266,7 @@ export default function Mailbox() {
   // conversation with a reply, newest message first — contacts who were only ever emailed
   // have nothing to show in a mailbox and would flood the list.
   const inTab = useMemo<Contact[]>(() => {
+    if (tab === 'sent') return sentList;
     if (!isListTab(tab)) {
       return queue.items
         .filter(i => i.bucket === tab)
@@ -230,7 +278,7 @@ export default function Mailbox() {
         ? !!c.important
         : queue.byId.has(c.id) || (c.thread || []).some(t => t.direction === 'inbound'))
       .sort((a, b) => new Date(lastActivityAt(b)).getTime() - new Date(lastActivityAt(a)).getTime());
-  }, [tab, queue.items, queue.byId, contactsById, app.contacts]);
+  }, [tab, queue.items, queue.byId, contactsById, app.contacts, sentList]);
 
   const importantCount = useMemo(() => app.contacts.filter(c => c.important).length, [app.contacts]);
 
@@ -239,9 +287,9 @@ export default function Mailbox() {
   // while one is selected.
   const searched = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return inTab;
+    if (!q || tab === 'sent') return inTab;
     return inTab.filter(c => (c.name + c.email + c.company).toLowerCase().includes(q));
-  }, [inTab, search]);
+  }, [inTab, search, tab]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -294,7 +342,9 @@ export default function Mailbox() {
   const open = (c: Contact) => {
     setSelectedId(c.id);
     setSnoozeOpen(false);
-    if (!c.replyRead && c.repliedAt) app.updateContact(c.id, { replyRead: true }).catch(() => {});
+    if (!c.replyRead && c.repliedAt) {
+      app.updateContact(c.id, { replyRead: true }).then(patchSent).catch(() => {});
+    }
   };
 
   const act = async (ids: string[], op: ActionOp, until?: Date) => {
@@ -320,8 +370,10 @@ export default function Mailbox() {
   const toggleImportant = async (c: Contact) => {
     const on = !c.important;
     app.replaceContact({ ...c, important: on });
+    patchSent({ ...c, important: on });
     try {
       const updated = await app.updateContact(c.id, { important: on });
+      patchSent(updated);
       const what = on ? 'Marked important' : 'Removed from important';
       const gmail = updated.gmailStar === 'ok' ? ''
         : updated.gmailStar === 'not-found' ? ' (not found in Gmail)'
@@ -331,6 +383,7 @@ export default function Mailbox() {
       toast(what + gmail, 'success');
     } catch (err: any) {
       app.replaceContact(c);
+      patchSent(c);
       toast('Could not change the star: ' + err.message, 'error');
     }
   };
@@ -388,9 +441,13 @@ export default function Mailbox() {
       && (queue.byId.has(c.id) || (c.thread || []).length > 0)).slice(0, 6);
   }, [selected, app.contacts, queue.byId]);
 
-  const busy = (loading && app.contacts.length === 0) || !queue.loaded;
+  const busy = tab === 'sent'
+    ? sentTotal === null
+    : (loading && app.contacts.length === 0) || !queue.loaded;
   const needsYou = queue.counts['needs-you'];
-  const subtitle = needsYou
+  const subtitle = tab === 'sent'
+    ? `${sentTotal ?? 0} contact${sentTotal === 1 ? '' : 's'} emailed`
+    : needsYou
     ? `${needsYou} need${needsYou === 1 ? 's' : ''} you · ${inTab.length} in this tab`
     : `${inTab.length} conversation${inTab.length !== 1 ? 's' : ''}`;
 
@@ -415,7 +472,9 @@ export default function Mailbox() {
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`nav-tab${tab === key ? ' active' : ''}`}>
             <i className={`ti ${icon}`} style={{ marginRight: 5 }} />{label}
-            {key === 'important' ? (
+            {key === 'sent' ? (
+              sentTotal ? <span className="contact-count-badge" style={{ marginLeft: 6 }}>{sentTotal}</span> : null
+            ) : key === 'important' ? (
               importantCount ? <span className="contact-count-badge" style={{ marginLeft: 6 }}>{importantCount}</span> : null
             ) : key !== 'all' && queue.counts[key as ActionBucket] ? (
               <span className={key === 'needs-you' ? 'tab-badge' : 'contact-count-badge'} style={{ marginLeft: 6 }}>{queue.counts[key]}</span>
@@ -428,13 +487,13 @@ export default function Mailbox() {
         <div className="empty-state"><i className="ti ti-loader" />Loading…</div>
       ) : error ? (
         <div className="empty-state"><i className="ti ti-alert-triangle" />{error}</div>
-      ) : inTab.length === 0 ? (
+      ) : inTab.length === 0 && !(tab === 'sent' && search) ? (
         <div className="empty-state"><i className={`ti ${tab === 'needs-you' ? 'ti-mood-check' : 'ti-inbox'}`} />{EMPTY[tab]}</div>
       ) : (
         <div className={`mailbox-layout mbx${listOpen ? '' : ' list-collapsed'}${ctxOpen ? '' : ' ctx-collapsed'}`}>
           <div className="mailbox-list-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="mbx-panel-head">
-              <span>Conversations · {shown.length}</span>
+              <span>{tab === 'sent' ? `Sent · ${sentTotal ?? 0}` : `Conversations · ${shown.length}`}</span>
               <button type="button" className="mbx-icon-btn" onClick={toggleList} aria-expanded={listOpen}
                 aria-label={listOpen ? 'Collapse conversation list' : 'Expand conversation list'} title="Toggle list ([)">
                 <i className={`ti ${listOpen ? 'ti-layout-sidebar-left-collapse' : 'ti-layout-sidebar-left-expand'}`} />
@@ -508,7 +567,12 @@ export default function Mailbox() {
                 <div className="empty-state"><i className="ti ti-search" />No conversations match these filters</div>
               ) : shown.map(contact => {
                 const item = queue.byId.get(contact.id);
-                const last = lastEntry(contact);
+                const sentView = tab === 'sent';
+                const last = sentView ? lastOutbound(contact) : lastEntry(contact);
+                const rowAt = sentView ? (last?.at || contact.lastSentAt || contact.updatedAt) : (last?.at || lastActivityAt(contact));
+                const preview = sentView
+                  ? [last?.subject || contact.sentSubject, last?.text].filter(Boolean).join(' — ')
+                  : last?.text || contact.replySnippet;
                 return (
                   <div
                     key={contact.id}
@@ -542,11 +606,16 @@ export default function Mailbox() {
                             onClick={e => { e.stopPropagation(); toggleImportant(contact); }}>
                             <StarIcon on={!!contact.important} />
                           </button>
-                          <span className="mailbox-row-time">{fmtDateTime(last?.at || lastActivityAt(contact))}</span>
+                          <span className="mailbox-row-time">{fmtDateTime(rowAt)}</span>
                         </span>
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text3)' }}>{contact.company}</div>
-                      <div className="mailbox-row-preview">{last?.text || contact.replySnippet || '(no content)'}</div>
+                      <div className="mailbox-row-preview">{preview || '(no content)'}</div>
+                      {sentView && (contact.status === 'bounced' || contact.repliedAt) && (
+                        <div className="mailbox-row-reason">
+                          <span className="contact-count-badge">{contact.status === 'bounced' ? 'Bounced' : 'Replied'}</span>
+                        </div>
+                      )}
                       {item && (
                         <div className={`mailbox-row-reason${item.bucket === 'needs-you' ? ' needs-you' : item.bucket === 'follow-up' ? ' follow-up' : ''}`}>
                           {isListTab(tab) && <span className="contact-count-badge">{TABS.find(([k]) => k === item.bucket)?.[1]}</span>}
@@ -558,6 +627,12 @@ export default function Mailbox() {
                   </div>
                 );
               })}
+              {tab === 'sent' && sentPage < sentPages && (
+                <button className="btn btn-sm" type="button" style={{ margin: '8px auto', display: 'block' }}
+                  disabled={sentLoading} onClick={() => loadSent(sentPage + 1, search)}>
+                  {sentLoading ? <i className="ti ti-loader" /> : null} Load more ({sentList.length} of {sentTotal})
+                </button>
+              )}
             </div>
             <div className="mbx-keys">
               <span><kbd>J</kbd>/<kbd>K</kbd> move</span><span><kbd>X</kbd> select</span>
@@ -645,6 +720,13 @@ export default function Mailbox() {
 
                 {selected.repliedAt && <ReplyComposer key={selected.id} contact={selected} />}
 
+                {orderedThread.length === 0 && selected.lastSentAt && (
+                  <div className="mailbox-bubble outbound">
+                    <div className="mailbox-bubble-meta">You · {fmtDateTime(selected.lastSentAt)}</div>
+                    {selected.sentSubject ? <b>{selected.sentSubject}</b> : null}
+                    <div>(The message body wasn't stored — this was sent before conversation capture existed.)</div>
+                  </div>
+                )}
                 {orderedThread.length === 0 && selected.replySnippet && (
                   <div className="mailbox-bubble inbound">
                     <div className="mailbox-bubble-meta">{selected.name}{selected.repliedAt ? ` · ${fmtDateTime(selected.repliedAt)}` : ''}</div>
@@ -684,6 +766,9 @@ export default function Mailbox() {
                 <section>
                   <h4>Timeline</h4>
                   <ol className="mbx-timeline">
+                    {orderedThread.length === 0 && selected.lastSentAt && (
+                      <li className="out"><b>You sent a message</b><span>{fmtDateTime(selected.lastSentAt)}</span></li>
+                    )}
                     {orderedThread.length === 0 && selected.repliedAt && (
                       <li className="in"><b>{selected.name.split(' ')[0]} replied</b><span>{fmtDateTime(selected.repliedAt)}</span></li>
                     )}
