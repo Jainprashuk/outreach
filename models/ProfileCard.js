@@ -50,7 +50,27 @@ const profileCardSchema = new mongoose.Schema({
   },
   // open | casual | closed | '' (not shown)
   status: { type: String, enum: ['open', 'casual', 'closed', ''], default: '' },
-  statusNote: { type: String, default: '' },   // "30-day notice · Bangalore / Remote"
+  statusNote: { type: String, default: '' },   // anything else about the search, free text
+  // What recruiters screen on first. All optional; shown as chips under the status.
+  jobPrefs: {
+    notice: { type: String, enum: ['', 'immediate', '15', '30', '60', '90', 'serving'], default: '' },
+    workModes: { type: [{ type: String, enum: ['remote', 'hybrid', 'onsite'] }], default: [] },
+    relocate: { type: String, enum: ['', 'yes', 'no'], default: '' },
+    locations: { type: [String], default: [] },
+  },
+  // Work history, newest first. start/end are "YYYY-MM"; end '' = current role.
+  experience: {
+    type: [new mongoose.Schema({
+      id: { type: String, required: true },
+      company: { type: String, default: '' },
+      role: { type: String, default: '' },
+      start: { type: String, default: '' },
+      end: { type: String, default: '' },
+      location: { type: String, default: '' },
+      highlights: { type: String, default: '' },
+    }, { _id: false })],
+    default: [],
+  },
   skills: { type: [String], default: [] },
 
   links: { type: [linkSchema], default: [] },

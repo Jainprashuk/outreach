@@ -5,7 +5,7 @@ const ProfileCard = require('../models/ProfileCard');
 const Settings = require('../models/Settings');
 const User = require('../models/User');
 const { normalizeLink, clientPlatforms, platform } = require('../lib/profileCard/platforms');
-const { handleProblem, suggestHandle, cardUrl, variantProblem, applyVariant } = require('../lib/profileCard/core');
+const { handleProblem, suggestHandle, cardUrl, variantProblem, applyVariant, clipWords } = require('../lib/profileCard/core');
 const { refreshStats, STAT_PLATFORMS } = require('../lib/profileCard/stats');
 const { checkCardLinks } = require('../lib/profileCard/health');
 const { linksFromResume } = require('../lib/profileCard/resumeLinks');
@@ -18,7 +18,7 @@ const { analytics } = require('../lib/profileCard/track');
 // session). The public page is routes/publicCard.js.
 const router = express.Router();
 
-const LIMITS = { name: 80, headline: 120, location: 80, bio: 280, statusNote: 120, skills: 10, skill: 30, links: 30, projects: 3, projectTitle: 80, projectBlurb: 160, tags: 5 };
+const LIMITS = { name: 80, headline: 120, location: 80, bio: 280, statusNote: 120, skills: 10, skill: 30, links: 30, projects: 3, projectTitle: 80, projectBlurb: 220, tags: 5 };
 const newId = () => crypto.randomBytes(4).toString('hex');
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
@@ -70,7 +70,7 @@ function sanitize(body) {
       return {
         id: /^[a-f0-9]{8}$/.test((p && p.id) || '') ? p.id : newId(),
         title: str(p && p.title, LIMITS.projectTitle),
-        blurb: str(p && p.blurb, LIMITS.projectBlurb),
+        blurb: clipWords(p && p.blurb, LIMITS.projectBlurb),
         url,
         tags: (Array.isArray(p && p.tags) ? p.tags : []).map(t => str(t, 24)).filter(Boolean).slice(0, LIMITS.tags),
       };
@@ -81,6 +81,30 @@ function sanitize(body) {
       preset: THEMES.includes(body.theme.preset) ? body.theme.preset : 'clean',
       accent: /^#[0-9a-f]{6}$/i.test(body.theme.accent || '') ? body.theme.accent : '#4f46e5',
     };
+  }
+  if ('jobPrefs' in body && body.jobPrefs) {
+    const j = body.jobPrefs;
+    const seen = new Set();
+    out.jobPrefs = {
+      notice: ['immediate', '15', '30', '60', '90', 'serving'].includes(j.notice) ? j.notice : '',
+      workModes: ['remote', 'hybrid', 'onsite'].filter(m => Array.isArray(j.workModes) && j.workModes.includes(m)),
+      relocate: ['yes', 'no'].includes(j.relocate) ? j.relocate : '',
+      locations: (Array.isArray(j.locations) ? j.locations : []).map(x => str(x, 40))
+        .filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 5),
+    };
+  }
+  if ('experience' in body) {
+    // "YYYY-MM", or a bare "YYYY" when the resume gives only a year.
+    const month = (v) => (/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(v || '') ? v : '');
+    out.experience = (Array.isArray(body.experience) ? body.experience : []).slice(0, 8).map(x => ({
+      id: /^[a-f0-9]{8}$/.test((x && x.id) || '') ? x.id : newId(),
+      company: str(x && x.company, 80),
+      role: str(x && x.role, 80),
+      start: month(x && x.start),
+      end: month(x && x.end),
+      location: str(x && x.location, 60),
+      highlights: clipWords(x && x.highlights, 300),
+    })).filter(x => x.company || x.role);
   }
   if ('showStats' in body && body.showStats) {
     out.showStats = Object.fromEntries(STAT_PLATFORMS.map(p => [p, body.showStats[p] !== false]));
@@ -143,9 +167,19 @@ router.get('/', async (req, res) => {
         name, headline: '', location: '', bio: '', photoUrl: '', photo: null, status: '', statusNote: '', skills: [],
         links: [], projects: [], showResume: false, theme: { preset: 'clean', accent: '#4f46e5' },
         stats: {}, showStats: { github: true, leetcode: true, codeforces: true }, linkHealth: {}, variants: [],
+        jobPrefs: { notice: '', workModes: [], relocate: '', locations: [] }, experience: [],
       };
     } else {
       card.id = String(card._id); delete card._id; delete card.__v;
+      // A card saved before a field existed has no value for it (lean reads skip
+      // schema defaults); the editor expects every field.
+      for (const k of ['name', 'headline', 'location', 'bio', 'photoUrl', 'status', 'statusNote']) if (typeof card[k] !== 'string') card[k] = '';
+      for (const k of ['links', 'projects', 'skills']) if (!Array.isArray(card[k])) card[k] = [];
+      card.theme = { preset: 'clean', accent: '#4f46e5', ...(card.theme || {}) };
+      card.jobPrefs = { notice: '', workModes: [], relocate: '', locations: [], ...(card.jobPrefs || {}) };
+      card.experience = card.experience || [];
+      card.variants = card.variants || [];
+      card.showStats = { github: true, leetcode: true, codeforces: true, ...(card.showStats || {}) };
     }
     res.json(await view(card, req.userId));
   } catch (err) {

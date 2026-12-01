@@ -6,6 +6,8 @@ import CompletenessMeter from '../components/profileCard/CompletenessMeter';
 import StatsPanel from '../components/profileCard/StatsPanel';
 import VersionsPanel from '../components/profileCard/VersionsPanel';
 import PhotoField from '../components/profileCard/PhotoField';
+import JobSearchFields from '../components/profileCard/JobSearchFields';
+import ExperienceEditor from '../components/profileCard/ExperienceEditor';
 import { useToast } from '../context/ToastContext';
 import { useApp } from '../context/AppContext';
 import {
@@ -169,7 +171,7 @@ export default function ProfileCard() {
     setSuggestions(list => (list || []).filter(x => x.url !== s.url));
   };
 
-  const FILL_LABEL: Record<CardFillSection, string> = { about: 'About you', links: 'Links', projects: 'Projects', versions: 'Versions' };
+  const FILL_LABEL: Record<CardFillSection, string> = { about: 'About you', experience: 'Experience', links: 'Links', projects: 'Projects', versions: 'Versions' };
   const fill = async (section: CardFillSection) => {
     setFilling(section);
     try {
@@ -183,6 +185,18 @@ export default function ProfileCard() {
           if (typeof v === 'string' && v) (next as Record<string, unknown>)[k] = v;
         }
         if (p.skills?.length) next.skills = p.skills;
+        // Job preferences: keep what you set; the AI only fills what you left empty.
+        if (p.jobPrefs) {
+          const j = p.jobPrefs, cur = draft.jobPrefs;
+          const merged = {
+            notice: cur.notice || j.notice, relocate: cur.relocate || j.relocate,
+            workModes: cur.workModes.length ? cur.workModes : j.workModes,
+            locations: cur.locations.length ? cur.locations : j.locations,
+          };
+          if (JSON.stringify(merged) !== JSON.stringify(cur)) next.jobPrefs = merged;
+        }
+      } else if (section === 'experience') {
+        if (p.experience?.length) next.experience = p.experience;
       } else if (section === 'links') {
         if (p.links && p.links.length !== draft.links.length) next.links = p.links;
       } else if (section === 'projects') {
@@ -306,16 +320,7 @@ export default function ProfileCard() {
                   setDraft(d => (d ? { ...d, photo } : d));
                   setView(v => (v ? { ...v, card: { ...v.card, photo } } : v));
                 }} />
-              <div>
-                <label className="form-label">Job search</label>
-                <select value={draft.status} onChange={e => set('status', e.target.value as ProfileCardData['status'])}>
-                  <option value="">Don't show</option>
-                  <option value="open">Open to work</option>
-                  <option value="casual">Open to the right role</option>
-                  <option value="closed">Not looking right now</option>
-                </select>
-              </div>
-              <div><label className="form-label">Details</label><input type="text" maxLength={120} value={draft.statusNote} disabled={!draft.status} placeholder="30-day notice · Bangalore / Remote" onChange={e => set('statusNote', e.target.value)} /></div>
+              <JobSearchFields draft={draft} onChange={patch => setDraft(d => (d ? { ...d, ...patch } : d))} />
               <div className="full">
                 <label className="form-label">Short bio</label>
                 <textarea rows={3} maxLength={280} value={draft.bio} placeholder="What you build and what you're looking for, in two sentences." onChange={e => set('bio', e.target.value)} />
@@ -335,6 +340,10 @@ export default function ProfileCard() {
                 )}
               </div>
             </div>
+          </Section>
+
+          <Section icon="ti-briefcase" title="Experience" sub="Where you work and what you did there, newest first" right={fillButtons('experience')}>
+            <ExperienceEditor items={draft.experience} onChange={v => set('experience', v)} />
           </Section>
 
           <Section icon="ti-link" title="Links" sub="A username is enough for most sites. Star one or two to show them as big buttons."
@@ -432,7 +441,7 @@ export default function ProfileCard() {
                     <input type="text" placeholder="Project name" maxLength={80} value={pr.title} style={{ flex: 1 }} onChange={e => up({ title: e.target.value })} />
                     <button type="button" className="pc-icon-btn" title="Remove project" onClick={() => set('projects', draft.projects.filter(x => x.id !== pr.id))}><i className="ti ti-trash" /></button>
                   </div>
-                  <input type="text" placeholder="One line on what it does" maxLength={160} value={pr.blurb} onChange={e => up({ blurb: e.target.value })} />
+                  <input type="text" placeholder="What it does and the result, in a sentence or two" maxLength={220} value={pr.blurb} onChange={e => up({ blurb: e.target.value })} />
                   <div className="pc-fields">
                     <input type="text" placeholder="https://… (live site or repo)" value={pr.url} onChange={e => up({ url: e.target.value })} />
                     <input type="text" placeholder="Tech, comma separated" value={pr.tags.join(', ')}

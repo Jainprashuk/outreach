@@ -94,6 +94,15 @@
 .pc-photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .pc-photo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.pc-job { border-top: 0.5px solid var(--border); border-bottom: 0.5px solid var(--border); padding: 12px 0; }
+.pc-pick:disabled { opacity: .45; cursor: default; }
+.pc-exp { display: grid; gap: 10px; justify-items: start; }
+.pc-exp .pc-project { width: 100%; margin: 0; }
+.pc-exp-dates { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 12.5px; color: var(--text2); }
+.pc-exp-dates label { display: inline-flex; align-items: center; gap: 6px; }
+.pc-exp-dates input[type=month] { width: auto; }
+.pc-exp-now input { width: auto; }
+
 /* Activity (components/CardAnalytics.tsx) */
 .ca { display: grid; gap: 12px; }
 .ca-range { display: inline-flex; border: 0.5px solid var(--border-md); border-radius: var(--radius); overflow: hidden; justify-self: start; }

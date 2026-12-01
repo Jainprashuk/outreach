@@ -2958,6 +2958,8 @@ export interface ProfileCardData {
   /** The uploaded photo (wins over photoUrl); saved on upload, not with the card. */
   photo?: { size: number; at: string } | null;
   status: '' | 'open' | 'casual' | 'closed'; statusNote: string; skills: string[];
+  jobPrefs: { notice: '' | 'immediate' | '15' | '30' | '60' | '90' | 'serving'; workModes: ('remote' | 'hybrid' | 'onsite')[]; relocate: '' | 'yes' | 'no'; locations: string[] };
+  experience: CardExperience[];
   links: CardLink[]; projects: CardProject[]; showResume: boolean;
   theme: { preset: string; accent: string };
   showStats: { github: boolean; leetcode: boolean; codeforces: boolean };
@@ -2966,6 +2968,7 @@ export interface ProfileCardData {
   stats?: CardStats;
   linkHealth?: Record<string, CardLinkHealth>;
 }
+export interface CardExperience { id: string; company: string; role: string; start: string; end: string; location: string; highlights: string; }
 export interface CardVariant { slug: string; name: string; headline: string; linkIds: string[]; projectIds: string[]; skills: string[]; showStats: boolean; }
 export interface CardLinkHealth { status: 'ok' | 'broken' | 'unknown'; code: number | null; reason: string | null; url: string; at: string; }
 export interface CardStats {
@@ -3008,7 +3011,7 @@ export const loadCardAnalyticsApi = (days: number) => apiFetch<CardAnalytics>(`/
 export const refreshCardStatsApi = () => apiFetch<{ stats: CardStats }>('/api/profile-card/refresh-stats', { method: 'POST' });
 export const checkCardLinksApi = () => apiFetch<{ linkHealth: Record<string, CardLinkHealth> }>('/api/profile-card/check-links', { method: 'POST' });
 export const cardResumeLinksApi = () => apiFetch<{ links: { platform: string; url: string }[] }>('/api/profile-card/resume-links', { method: 'POST' });
-export type CardFillSection = 'about' | 'links' | 'projects' | 'versions';
+export type CardFillSection = 'about' | 'experience' | 'links' | 'projects' | 'versions';
 export const aiFillCardApi = (section: CardFillSection, card: ProfileCardData) =>
   apiFetch<{ patch: Partial<ProfileCardData>; provider: string | null; note: string | null }>('/api/profile-card/ai-fill', {
     method: 'POST', body: JSON.stringify({ section, card: { ...card, stats: undefined, linkHealth: undefined } }),
