@@ -8,6 +8,7 @@ const { handleProblem, suggestHandle, cardUrl, variantProblem, applyVariant } = 
 const { refreshStats, STAT_PLATFORMS } = require('../lib/profileCard/stats');
 const { checkCardLinks } = require('../lib/profileCard/health');
 const { linksFromResume } = require('../lib/profileCard/resumeLinks');
+const { aiFill, SECTIONS } = require('../lib/profileCard/aiFill');
 const { renderCardPage, THEMES } = require('../lib/profileCard/render');
 const { shareKit } = require('../lib/profileCard/share');
 const { analytics } = require('../lib/profileCard/track');
@@ -262,6 +263,32 @@ router.post('/check-links', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// POST /api/profile-card/ai-fill {section, card} — a draft for one editor section,
+// from the resume and reply profile. Not saved: the editor merges it into the
+// draft and the owner saves (or undoes) it.
+router.post('/ai-fill', async (req, res) => {
+  try {
+    const section = String((req.body && req.body.section) || '');
+    if (!SECTIONS.includes(section)) return res.status(400).json({ error: 'Unknown section' });
+    if (tooSoonAi(req.userId)) return res.status(429).json({ error: 'One moment — the last fill is still fresh. Try again in a few seconds.' });
+    const card = (req.body && req.body.card) || {};
+    const out = await aiFill({ userId: req.userId, section, card });
+    if (!out.ok) return res.status(out.code === 'AI_KEY_REQUIRED' ? 400 : 502).json({ error: out.error, code: out.code });
+    res.json({ patch: out.patch, provider: out.provider || null, note: out.note || null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+// A short gap between fills, so a double-click doesn't spend two AI calls.
+const lastAi = new Map();
+function tooSoonAi(userId) {
+  const k = String(userId), now = Date.now();
+  if (now - (lastAi.get(k) || 0) < 3000) return true;
+  lastAi.set(k, now);
+  if (lastAi.size > 5000) lastAi.clear();
+  return false;
+}
 
 // POST /api/profile-card/resume-links — links found in the uploaded resume PDF.
 router.post('/resume-links', async (req, res) => {

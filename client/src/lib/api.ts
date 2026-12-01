@@ -2779,7 +2779,7 @@ export const adminSendingTimelineApi = (range: TimelineRange, scope: TimelineSco
   apiFetch<Timeline>(`/api/admin/sending/timeline?range=${range}&scope=${scope}`);
 
 // ── Admin: Gemini logs ───────────────────────────────────────────────────────
-export type AiFeature = 'classify' | 'draft' | 'discover' | 'sources' | 'naukri' | 'applynote' | 'other';
+export type AiFeature = 'classify' | 'draft' | 'discover' | 'sources' | 'naukri' | 'applynote' | 'profilecard' | 'other';
 export type AiOutcome = 'ok' | 'rate-limited' | 'auth' | 'transient' | 'bad-output' | 'aborted';
 export interface AiTokens { input?: number | null; output?: number | null; thinking?: number | null; total?: number | null }
 export interface AiContext { contactEmail?: string | null; contactName?: string | null; contactId?: string | null; company?: string | null }
@@ -3006,3 +3006,8 @@ export const loadCardAnalyticsApi = (days: number) => apiFetch<CardAnalytics>(`/
 export const refreshCardStatsApi = () => apiFetch<{ stats: CardStats }>('/api/profile-card/refresh-stats', { method: 'POST' });
 export const checkCardLinksApi = () => apiFetch<{ linkHealth: Record<string, CardLinkHealth> }>('/api/profile-card/check-links', { method: 'POST' });
 export const cardResumeLinksApi = () => apiFetch<{ links: { platform: string; url: string }[] }>('/api/profile-card/resume-links', { method: 'POST' });
+export type CardFillSection = 'about' | 'links' | 'projects' | 'versions';
+export const aiFillCardApi = (section: CardFillSection, card: ProfileCardData) =>
+  apiFetch<{ patch: Partial<ProfileCardData>; provider: string | null; note: string | null }>('/api/profile-card/ai-fill', {
+    method: 'POST', body: JSON.stringify({ section, card: { ...card, stats: undefined, linkHealth: undefined } }),
+  });

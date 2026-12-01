@@ -85,6 +85,10 @@
 .pc-preview-select { font-size: 12px; padding: 2px 6px; height: auto; width: auto; }
 .ti.spin { display: inline-block; animation: spin 1s linear infinite; }
 
+.pc-fill { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pc-fill-btn { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+.pc-fill-btn:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+
 /* Activity (components/CardAnalytics.tsx) */
 .ca { display: grid; gap: 12px; }
 .ca-range { display: inline-flex; border: 0.5px solid var(--border-md); border-radius: var(--radius); overflow: hidden; justify-self: start; }

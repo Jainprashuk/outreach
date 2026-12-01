@@ -9,7 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { useApp } from '../context/AppContext';
 import {
   loadProfileCardApi, saveProfileCardApi, checkCardHandleApi, previewProfileCardApi,
-  checkCardLinksApi, cardResumeLinksApi,
+  checkCardLinksApi, cardResumeLinksApi, aiFillCardApi, type CardFillSection,
   type ProfileCardData, type ProfileCardView, type CardLink, type CardPlatform, type CardStats, type CardLinkHealth,
 } from '../lib/api';
 import { relativeTime } from '../lib/format';
@@ -53,6 +53,9 @@ export default function ProfileCard() {
   const [checking, setChecking] = useState(false);
   const [suggestions, setSuggestions] = useState<{ platform: string; url: string }[] | null>(null);
   const [findingLinks, setFindingLinks] = useState(false);
+  // "Fill with AI": which section is filling, and what it replaced (for Undo).
+  const [filling, setFilling] = useState<CardFillSection | null>(null);
+  const [undo, setUndo] = useState<{ section: CardFillSection; prev: Partial<ProfileCardData> } | null>(null);
 
   useEffect(() => {
     loadProfileCardApi().then(v => {
@@ -164,6 +167,55 @@ export default function ProfileCard() {
     setSuggestions(list => (list || []).filter(x => x.url !== s.url));
   };
 
+  const FILL_LABEL: Record<CardFillSection, string> = { about: 'About you', links: 'Links', projects: 'Projects', versions: 'Versions' };
+  const fill = async (section: CardFillSection) => {
+    setFilling(section);
+    try {
+      const r = await aiFillCardApi(section, draft);
+      const p = r.patch;
+      // A field the AI left empty keeps what is there; nothing is saved until Save.
+      let next: Partial<ProfileCardData> = {};
+      if (section === 'about') {
+        for (const k of ['name', 'headline', 'location', 'bio', 'status', 'statusNote'] as const) {
+          const v = p[k];
+          if (typeof v === 'string' && v) (next as Record<string, unknown>)[k] = v;
+        }
+        if (p.skills?.length) next.skills = p.skills;
+      } else if (section === 'links') {
+        if (p.links && p.links.length !== draft.links.length) next.links = p.links;
+      } else if (section === 'projects') {
+        if (p.projects?.length) next.projects = p.projects;
+      } else if (section === 'versions') {
+        if (p.variants?.length) next.variants = p.variants;
+      }
+      const keys = Object.keys(next) as (keyof ProfileCardData)[];
+      if (!keys.length) {
+        toast(r.note || (section === 'versions' ? 'Your background fits one card; no versions suggested.' : 'Nothing new to fill from your resume and profile.'), 'success');
+        return;
+      }
+      setUndo({ section, prev: Object.fromEntries(keys.map(k => [k, draft[k]])) as Partial<ProfileCardData> });
+      setDraft(d => (d ? { ...d, ...next } : d));
+      toast(r.note || `${FILL_LABEL[section]} filled${r.provider ? ` with ${r.provider[0].toUpperCase()}${r.provider.slice(1)}` : ''}. Review it, then Save.`, 'success');
+    } catch (e: any) {
+      toast(e.message || 'Could not fill this section', 'error');
+    } finally {
+      setFilling(null);
+    }
+  };
+  const fillButtons = (section: CardFillSection) => (
+    <span className="pc-fill">
+      {undo?.section === section && (
+        <button className="btn btn-sm" type="button" onClick={() => { setDraft(d => (d ? { ...d, ...undo.prev } : d)); setUndo(null); }}>
+          <i className="ti ti-arrow-back-up" /> Undo
+        </button>
+      )}
+      <button className="btn btn-sm pc-fill-btn" type="button" disabled={!!filling} onClick={() => fill(section)}
+        title={section === 'links' ? 'Add the links found in your resume' : 'Draft this section from your resume and reply profile. Nothing is saved until you press Save.'}>
+        <i className={`ti ${filling === section ? 'ti-loader-2 spin' : 'ti-sparkles'}`} /> {filling === section ? 'Filling…' : 'Fill with AI'}
+      </button>
+    </span>
+  );
+
   const addSkill = () => {
     const s = skillInput.trim();
     if (!s || draft.skills.length >= 10 || draft.skills.some(x => x.toLowerCase() === s.toLowerCase())) { setSkillInput(''); return; }
@@ -241,7 +293,7 @@ export default function ProfileCard() {
             </Section>
           )}
 
-          <Section icon="ti-user-circle" title="About you" sub="The top of the card">
+          <Section icon="ti-user-circle" title="About you" sub="The top of the card" right={fillButtons('about')}>
             <div className="pc-fields">
               <div><label className="form-label">Name</label><input type="text" maxLength={80} value={draft.name} onChange={e => set('name', e.target.value)} /></div>
               <div><label className="form-label">Headline</label><input type="text" maxLength={120} value={draft.headline} placeholder="SDE-2 · Backend · 3 yrs" onChange={e => set('headline', e.target.value)} /></div>
@@ -284,7 +336,8 @@ export default function ProfileCard() {
             </div>
           </Section>
 
-          <Section icon="ti-link" title="Links" sub="A username is enough for most sites. Star one or two to show them as big buttons.">
+          <Section icon="ti-link" title="Links" sub="A username is enough for most sites. Star one or two to show them as big buttons."
+            right={view.hasResume ? fillButtons('links') : undefined}>
             {draft.links.length === 0 && <div className="pc-hint" style={{ marginTop: 0 }}>No links yet. Add your profiles below.</div>}
             {draft.links.map((l, i) => {
               const p = platforms.get(l.platform);
@@ -368,7 +421,7 @@ export default function ProfileCard() {
           </Section>
 
           <Section icon="ti-rocket" title="Projects" sub="Up to three things you built"
-            right={draft.projects.length < 3 ? <button className="btn btn-sm" type="button" onClick={() => set('projects', [...draft.projects, { id: tmpId(), title: '', blurb: '', url: '', tags: [] }])}><i className="ti ti-plus" /> Add project</button> : null}>
+            right={<span className="pc-fill">{fillButtons('projects')}{draft.projects.length < 3 && <button className="btn btn-sm" type="button" onClick={() => set('projects', [...draft.projects, { id: tmpId(), title: '', blurb: '', url: '', tags: [] }])}><i className="ti ti-plus" /> Add project</button>}</span>}>
             {draft.projects.length === 0 && <div className="pc-hint" style={{ marginTop: 0 }}>Optional. A project with a live link is the fastest way to show what you can do.</div>}
             {draft.projects.map(pr => {
               const up = (patch: Partial<typeof pr>) => set('projects', draft.projects.map(x => (x.id === pr.id ? { ...x, ...patch } : x)));
@@ -393,7 +446,7 @@ export default function ProfileCard() {
             <StatsPanel draft={draft} savedId={savedCard.id} stats={stats} onShow={v => set('showStats', v)} onStats={setStats} />
           </Section>
 
-          <Section icon="ti-versions" title="Versions" sub="A tailored card per kind of role, each at its own link">
+          <Section icon="ti-versions" title="Versions" sub="A tailored card per kind of role, each at its own link" right={fillButtons('versions')}>
             <VersionsPanel draft={draft} url={live ? view.url : ''} platforms={platforms} onChange={v => set('variants', v)}
               previewing={previewVariant} onPreview={setPreviewVariant} />
           </Section>
