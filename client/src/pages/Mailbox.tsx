@@ -25,7 +25,9 @@ import {
 import { CATEGORY_OPTIONS, actionReasonLabel, relativeDay } from '../lib/format';
 import '../styles/mailbox-redesign.css';
 
-type Tab = ActionBucket | 'all';
+type Tab = ActionBucket | 'important' | 'all';
+// Tabs listed in the browser from the loaded contacts, not from the server's action queue.
+const isListTab = (t: Tab) => t === 'important' || t === 'all';
 
 const TABS: [Tab, string, string][] = [
   ['needs-you', 'Needs you', 'ti-bell-ringing'],
@@ -33,6 +35,7 @@ const TABS: [Tab, string, string][] = [
   ['waiting', 'Waiting on them', 'ti-hourglass'],
   ['snoozed', 'Snoozed', 'ti-clock-pause'],
   ['done', 'Done', 'ti-circle-check'],
+  ['important', 'Important', 'ti-star'],
   ['all', 'All', 'ti-inbox'],
 ];
 
@@ -42,6 +45,7 @@ const EMPTY: Record<Tab, string> = {
   waiting: 'No one owes you a reply at the moment.',
   snoozed: 'Nothing is snoozed.',
   done: 'Nothing is marked done yet.',
+  important: 'Nothing starred yet. Star a conversation here or in Gmail and it lands here.',
   all: 'No conversations yet — thread capture starts with your next reply or mailbox check.',
 };
 
@@ -206,16 +210,20 @@ export default function Mailbox() {
   // conversation with a reply, newest message first — contacts who were only ever emailed
   // have nothing to show in a mailbox and would flood the list.
   const inTab = useMemo<Contact[]>(() => {
-    if (tab !== 'all') {
+    if (!isListTab(tab)) {
       return queue.items
         .filter(i => i.bucket === tab)
         .map(i => contactsById.get(i.id))
         .filter((c): c is Contact => !!c);
     }
     return app.contacts
-      .filter(c => queue.byId.has(c.id) || (c.thread || []).some(t => t.direction === 'inbound'))
+      .filter(c => tab === 'important'
+        ? !!c.important
+        : queue.byId.has(c.id) || (c.thread || []).some(t => t.direction === 'inbound'))
       .sort((a, b) => new Date(lastActivityAt(b)).getTime() - new Date(lastActivityAt(a)).getTime());
   }, [tab, queue.items, queue.byId, contactsById, app.contacts]);
+
+  const importantCount = useMemo(() => app.contacts.filter(c => c.important).length, [app.contacts]);
 
   // Category counts reflect search (so switching category doesn't re-count against an
   // unrelated set) but not the category filter itself, so every option's count stays visible
@@ -339,7 +347,7 @@ export default function Mailbox() {
     if (k === 'j' || k === 'k') {
       const next = shown[Math.max(0, Math.min(shown.length - 1, idx + (k === 'j' ? 1 : -1)))];
       if (next) { e.preventDefault(); open(next); }
-    } else if (k === 'x' && tab !== 'all' && selected) {
+    } else if (k === 'x' && !isListTab(tab) && selected) {
       e.preventDefault();
       setChecked(prev => { const n = new Set(prev); if (n.has(selected.id)) n.delete(selected.id); else n.add(selected.id); return n; });
     } else if (k === 'e' && selected && selectedItem && selectedItem.bucket !== 'done' && !busyAction) {
@@ -398,7 +406,9 @@ export default function Mailbox() {
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`nav-tab${tab === key ? ' active' : ''}`}>
             <i className={`ti ${icon}`} style={{ marginRight: 5 }} />{label}
-            {key !== 'all' && queue.counts[key as ActionBucket] ? (
+            {key === 'important' ? (
+              importantCount ? <span className="contact-count-badge" style={{ marginLeft: 6 }}>{importantCount}</span> : null
+            ) : key !== 'all' && queue.counts[key as ActionBucket] ? (
               <span className={key === 'needs-you' ? 'tab-badge' : 'contact-count-badge'} style={{ marginLeft: 6 }}>{queue.counts[key]}</span>
             ) : null}
           </button>
@@ -466,7 +476,7 @@ export default function Mailbox() {
               </button>
             )}
 
-            {tab !== 'all' && shown.length > 0 && (
+            {!isListTab(tab) && shown.length > 0 && (
               <SelectionBar ids={shownIds} selected={checked} onChange={setChecked}>
                 {tab !== 'done' && (
                   <button className="btn btn-sm" type="button" disabled={busyAction} onClick={() => act([...checked], 'done')}>
@@ -496,7 +506,7 @@ export default function Mailbox() {
                     className={`mailbox-row${contact.id === selectedId ? ' active' : ''}`}
                     onClick={() => open(contact)}
                   >
-                    {tab !== 'all' && (
+                    {!isListTab(tab) && (
                       <span onClick={e => e.stopPropagation()} style={{ paddingTop: 8 }}>
                         <RowCheck
                           checked={checked.has(contact.id)}
@@ -530,7 +540,7 @@ export default function Mailbox() {
                       <div className="mailbox-row-preview">{last?.text || contact.replySnippet || '(no content)'}</div>
                       {item && (
                         <div className={`mailbox-row-reason${item.bucket === 'needs-you' ? ' needs-you' : item.bucket === 'follow-up' ? ' follow-up' : ''}`}>
-                          {tab === 'all' && <span className="contact-count-badge">{TABS.find(([k]) => k === item.bucket)?.[1]}</span>}
+                          {isListTab(tab) && <span className="contact-count-badge">{TABS.find(([k]) => k === item.bucket)?.[1]}</span>}
                           {reasonLine(item, now)}
                         </div>
                       )}
@@ -563,11 +573,11 @@ export default function Mailbox() {
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <ClassifierStatus contact={selected} />
-                    <button type="button" className={`btn btn-sm mailbox-star-btn${selected.important ? ' is-on' : ''}`}
+                    <button type="button" className={`mailbox-star-btn${selected.important ? ' is-on' : ''}`}
                       aria-pressed={!!selected.important} onClick={() => toggleImportant(selected)}
-                      title="Important conversations are starred in Gmail too (S)">
+                      aria-label={selected.important ? 'Remove from important' : 'Mark important'}
+                      title={selected.important ? 'Important — starred in Gmail too (S)' : 'Mark important (S)'}>
                       <i className={`ti ${selected.important ? 'ti-star-filled' : 'ti-star'}`} />
-                      {selected.important ? ' Important' : ' Mark important'}
                     </button>
                     <a className="btn btn-sm" href={gmailUrl(selected, app.sender.email)} target="_blank" rel="noreferrer"
                       title="Opens this conversation in Gmail, signed in as the account you send from">

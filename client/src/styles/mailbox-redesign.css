@@ -80,5 +80,7 @@
 .mailbox-row:hover .mailbox-row-star, .mailbox-row-star:focus-visible { opacity: .7; }
 .mailbox-row-star:hover { opacity: 1; color: var(--amber); }
 .mailbox-row-star.is-on { opacity: 1; color: var(--amber); }
-.mailbox-star-btn.is-on { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); }
+.mailbox-star-btn { background: none; border: 0; padding: 4px; cursor: pointer; line-height: 1; font-size: 20px; color: var(--text3); border-radius: 6px; }
+.mailbox-star-btn:hover { color: var(--amber); background: var(--amber-bg); }
+.mailbox-star-btn.is-on { color: var(--amber); }
 @media (hover: none) { .mailbox-row-star { opacity: .55; } }
