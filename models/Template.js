@@ -6,6 +6,11 @@ const templateSchema = new mongoose.Schema({
   name: { type: String, required: true },
   subject: { type: String, required: true },
   body: { type: String, required: true },
+  // Adds the profile card footer ({{profileLinks}} and {{profileLink}}) below the
+  // body. Expanded by both renderers: lib/renderTemplate.js and client format.ts.
+  appendCard: { type: Boolean, default: false },
+  // Which version of the card {{profileLink}} points to ('' = the main card).
+  cardVariant: { type: String, default: '' },
 }, { timestamps: true });
 
 // Per-user, not global: two people may both have a template keyed "follow-up".

@@ -7,6 +7,7 @@ const credentials = require('../lib/credentials');
 const aiKeys = require('../lib/ai/keys');
 const { aiUsage } = require('../lib/aiUsage');
 const { KIND } = require('../lib/classify/providers/kinds');
+const { emailVarsFor } = require('../lib/profileCard/core');
 // The bare adapters, not the logged chain: checking a key is not an AI call worth a log row.
 const RAW_PROVIDERS = {
   gemini: require('../lib/classify/providers/gemini'),
@@ -16,7 +17,7 @@ const RAW_PROVIDERS = {
 
 const router = express.Router();
 
-const RESERVED_VARIABLES = ['name', 'company', 'role', 'sender', 'senderCompany'];
+const RESERVED_VARIABLES = ['name', 'company', 'role', 'sender', 'senderCompany', 'profileLink', 'profileLinks'];
 const VARIABLE_KEY_RE = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
 const RESUME_TYPES = new Set([
@@ -41,7 +42,8 @@ router.get('/', async (req, res) => {
   try {
     let settings = await Settings.findOne({ userId: req.userId }, { 'resume.data': 0 });
     if (!settings) settings = await Settings.getForUser(req.userId);
-    res.json(settings);
+    // Read-only values from the profile card, for the client's template preview.
+    res.json({ ...settings.toJSON(), profileVars: await emailVarsFor(req.userId) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -83,7 +85,7 @@ router.put('/', async (req, res) => {
       { $set: { ...update, userId: req.userId } },
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, projection: { 'resume.data': 0 } }
     );
-    res.json(settings);
+    res.json({ ...settings.toJSON(), profileVars: await emailVarsFor(req.userId) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

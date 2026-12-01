@@ -69,6 +69,7 @@ const parseSettings = (s: any): Sender => ({
   company: s.senderCompany || 'Your Company',
   email: s.gmailEmail || '',
   customVariables: s.customVariables || [],
+  profileVars: s.profileVars || [],
   resume: s.resume || null,
   lastMailboxCheckAt: s.lastMailboxCheckAt ? new Date(s.lastMailboxCheckAt) : null,
 });

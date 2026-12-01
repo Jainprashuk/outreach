@@ -14,6 +14,7 @@ import Interviews from './pages/Interviews';
 import AddContacts from './pages/AddContacts';
 import ExportContacts from './pages/ExportContacts';
 import Templates from './pages/Templates';
+import ProfileCard from './pages/ProfileCard';
 import Blocklist from './pages/Blocklist';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
@@ -118,6 +119,7 @@ export default function App() {
       <Route path="/interviews" element={owner(<Interviews />)} />
       <Route path="/contacts" element={owner(<Contacts />)} />
       <Route path="/mailbox" element={owner(<Mailbox />)} />
+      <Route path="/profile-card" element={owner(<ProfileCard />)} />
       <Route path="/add-contacts" element={owner(<AddContacts />)} />
       <Route path="/export-contacts" element={<ExportContacts />} />
       <Route path="/onboarding" element={<OwnerOnly><Onboarding /></OwnerOnly>} />

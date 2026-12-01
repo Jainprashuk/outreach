@@ -13,6 +13,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { companyHref } from '../lib/companyLink';
 import Layout from '../components/Layout';
 import Avatar from '../components/Avatar';
+import CardViewsBadge from '../components/CardViewsBadge';
 import ClassifierStatus from '../components/ClassifierStatus';
 import ReplyComposer from '../components/ReplyComposer';
 import SelectionBar, { RowCheck } from '../components/naukri/SelectionBar';
@@ -648,7 +649,7 @@ export default function Mailbox() {
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 650, fontSize: 15 }}>{selected.name}</div>
+                    <div style={{ fontWeight: 650, fontSize: 15 }}>{selected.name} <CardViewsBadge views={selected.cardViews} at={selected.cardViewedAt} /></div>
                     <div style={{ fontSize: 12, color: 'var(--text2)', overflowWrap: 'anywhere' }}>
                       {selected.email}{selected.company ? <> · {companyHref(selected)
                         ? <Link to={companyHref(selected)!} title="Everything about this company">{selected.company}</Link>

@@ -30,6 +30,8 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { name, subject, body } = req.body;
+    const appendCard = req.body.appendCard === true;
+    const cardVariant = /^[a-z0-9-]{0,24}$/.test(req.body.cardVariant || '') ? (req.body.cardVariant || '') : '';
     if (!name || !subject || !body) {
       return res.status(400).json({ error: 'name, subject and body are required' });
     }
@@ -40,7 +42,7 @@ router.post('/', async (req, res) => {
     while (await Template.exists({ userId: req.userId, key })) {
       key = `${base}-${++n}`;
     }
-    const tpl = await Template.create({ userId: req.userId, key, name, subject, body });
+    const tpl = await Template.create({ userId: req.userId, key, name, subject, body, appendCard, cardVariant });
     res.json(tpl);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -55,6 +57,8 @@ router.patch('/:key', async (req, res) => {
     for (const field of allowed) {
       if (field in req.body) update[field] = req.body[field];
     }
+    if ('appendCard' in req.body) update.appendCard = req.body.appendCard === true;
+    if ('cardVariant' in req.body) update.cardVariant = /^[a-z0-9-]{0,24}$/.test(req.body.cardVariant || '') ? (req.body.cardVariant || '') : '';
     const tpl = await Template.findOneAndUpdate({ userId: req.userId, key: req.params.key }, update, { returnDocument: 'after', lean: true });
     if (!tpl) return res.status(404).json({ error: 'Template not found' });
     res.json(serialize(tpl));

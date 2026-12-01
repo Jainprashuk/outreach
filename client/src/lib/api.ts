@@ -90,6 +90,9 @@ export interface Contact {
   replyClassifierOk: boolean;
   lastSentAt: string | null;
   followUpSentAt: string | null;
+  /** Opens of your profile card from an email to them (bots excluded). */
+  cardViews?: number;
+  cardViewedAt?: string | null;
   lastInboundAt?: string | null;
   lastOutboundAt?: string | null;
   action?: ContactAction;
@@ -104,6 +107,10 @@ export interface Template {
   name: string;
   subject: string;
   body: string;
+  /** Add the profile card footer below the body when sending. */
+  appendCard?: boolean;
+  /** Card version slug {{profileLink}} points to; '' = the main card. */
+  cardVariant?: string;
 }
 
 export interface CustomVariable { key: string; value: string; }
@@ -115,6 +122,8 @@ export interface Sender {
   company: string;
   email: string;
   customVariables: CustomVariable[];
+  /** {{profileLink}} / {{profileLinks}} from the profile card; read-only. */
+  profileVars?: CustomVariable[];
   resume: ResumeInfo | null;
   lastMailboxCheckAt: Date | null;
 }
@@ -2939,3 +2948,61 @@ export const actionCenterSummaryApi = () => apiFetch<ActionCenterSummary>('/api/
 export const actionCenterIdsApi = (kind: ActionCenterIdKind) =>
   apiFetch<{ ids: string[] }>(`/api/action-center/ids?kind=${kind}`);
 
+
+// ── Profile card ───────────────────────────────────────────────────────────
+export interface CardLink { id: string; platform: string; label: string; url: string; hidden: boolean; featured: boolean; }
+export interface CardProject { id: string; title: string; blurb: string; url: string; tags: string[]; }
+export interface ProfileCardData {
+  id: string | null; handle: string; published: boolean; indexable: boolean;
+  name: string; headline: string; location: string; bio: string; photoUrl: string;
+  status: '' | 'open' | 'casual' | 'closed'; statusNote: string; skills: string[];
+  links: CardLink[]; projects: CardProject[]; showResume: boolean;
+  theme: { preset: string; accent: string };
+  showStats: { github: boolean; leetcode: boolean; codeforces: boolean };
+  variants: CardVariant[];
+  /** Server-owned (ignored on save): */
+  stats?: CardStats;
+  linkHealth?: Record<string, CardLinkHealth>;
+}
+export interface CardVariant { slug: string; name: string; headline: string; linkIds: string[]; projectIds: string[]; skills: string[]; showStats: boolean; }
+export interface CardLinkHealth { status: 'ok' | 'broken' | 'unknown'; code: number | null; reason: string | null; url: string; at: string; }
+export interface CardStats {
+  github?: { repos: number; followers: number; stars: number; languages: string[]; user: string; at: string };
+  leetcode?: { total: number; easy: number; medium: number; hard: number; rating: number | null; user: string; at: string };
+  codeforces?: { rating: number | null; maxRating: number | null; rank: string | null; user: string; at: string };
+  errors?: Record<string, string>;
+  refreshedAt?: string;
+}
+export interface CardPlatform { id: string; label: string; icon: string; group: string; private: boolean; acceptsUsername: boolean; }
+export interface CardShareKit {
+  url: string; qrSvg: string; qrPng: string; vcard: string; ogImage: string; embedUrl: string;
+  badge: string; iframe: string; signatureHtml: string; signatureText: string;
+  targets: { linkedin: string; whatsapp: string; x: string; email: string };
+}
+export interface ProfileCardView { card: ProfileCardData; url: string; hasResume: boolean; platforms: CardPlatform[]; themes: string[]; share: CardShareKit | null; }
+
+export const loadProfileCardApi = () => apiFetch<ProfileCardView>('/api/profile-card');
+export const saveProfileCardApi = (card: Partial<ProfileCardData>) =>
+  apiFetch<ProfileCardView>('/api/profile-card', { method: 'PUT', body: JSON.stringify(card) });
+export const checkCardHandleApi = (h: string) =>
+  apiFetch<{ ok: boolean; reason?: string }>(`/api/profile-card/handle?h=${encodeURIComponent(h)}`);
+/** The public page's HTML for an unsaved draft (the editor's live preview). */
+export async function previewProfileCardApi(card: ProfileCardData, signal?: AbortSignal, previewVariant = ''): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/profile-card/preview`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...card, previewVariant }), signal,
+  });
+  if (!res.ok) throw new Error(`Preview failed (${res.status})`);
+  return res.text();
+}
+export interface CardAnalytics {
+  days: number; views: number; uniqueVisitors: number; clicks: number; resumeDownloads: number; vcardDownloads: number; botsFiltered: number;
+  series: { date: string; views: number }[];
+  clicksByLink: { linkId: string; n: number }[];
+  sources: { source: string; n: number }[];
+  versions: { variant: string | null; n: number }[];
+  recruiters: { contactId: string; name: string; company: string; views: number; actions: number; last: string }[];
+}
+export const loadCardAnalyticsApi = (days: number) => apiFetch<CardAnalytics>(`/api/profile-card/analytics?days=${days}`);
+export const refreshCardStatsApi = () => apiFetch<{ stats: CardStats }>('/api/profile-card/refresh-stats', { method: 'POST' });
+export const checkCardLinksApi = () => apiFetch<{ linkHealth: Record<string, CardLinkHealth> }>('/api/profile-card/check-links', { method: 'POST' });
+export const cardResumeLinksApi = () => apiFetch<{ links: { platform: string; url: string }[] }>('/api/profile-card/resume-links', { method: 'POST' });

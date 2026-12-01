@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { companyHref } from '../lib/companyLink';
 import Layout from '../components/Layout';
 import Avatar from '../components/Avatar';
+import CardViewsBadge from '../components/CardViewsBadge';
 import StatusBadge from '../components/StatusBadge';
 import ClassifierStatus from '../components/ClassifierStatus';
 import InterviewCell from '../components/InterviewCell';
@@ -390,6 +391,7 @@ export default function Contacts() {
                           <i className="ti ti-compass" title="Found with Discover — address guessed"
                             style={{ marginLeft: 6, fontSize: 13, color: 'var(--text3)' }} />
                         )}
+                        <CardViewsBadge views={c.cardViews} at={c.cardViewedAt} />
                       </div>
                       <div className="email">{c.email}</div>
                     </div>

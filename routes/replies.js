@@ -13,6 +13,7 @@ const actionQueue = require('../lib/actionQueue');
 const { draftReply } = require('../lib/replyDraft');
 const { normalizeBody } = require('../lib/classify/text');
 const { logEvent } = require('../lib/activityLog');
+const { tagCardLinks } = require('../lib/profileCard/track');
 
 const router = express.Router();
 
@@ -69,7 +70,7 @@ router.post('/:id/draft', async (req, res) => {
 // POST /api/replies/:id/send {body, attachResume} → the updated contact
 router.post('/:id/send', async (req, res) => {
   try {
-    const body = String(req.body?.body || '').trim();
+    let body = String(req.body?.body || '').trim();
     if (!body) return res.status(400).json({ error: 'The reply is empty.' });
     if (body.length > MAX_BODY) return res.status(400).json({ error: 'The reply is too long.' });
     if (/\[[^\]\n]{2,40}\]/.test(body) && !req.body?.allowPlaceholders) {
@@ -78,6 +79,8 @@ router.post('/:id/send', async (req, res) => {
 
     const contact = await loadContact(req);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
+    // A profile card link in the reply is tagged for this contact (lib/profileCard/track.js).
+    body = tagCardLinks(body, contact._id);
     const inbound = latestInbound(contact);
     if (!inbound) return res.status(400).json({ error: 'There is no reply from them to answer.' });
 

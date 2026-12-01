@@ -16,6 +16,7 @@ const { QUOTA_REASON, isQuotaError, pauseForQuota, resumeNextForAccount, markQuo
 const { DEAD_ADDRESS_ERROR, isDeadAddress, lastRealStatus } = require('./lib/deadAddress');
 const db = require('./db');
 const { pausedUserIds } = require('./lib/idlePause');
+const { tagCardLinks } = require('./lib/profileCard/track');
 
 // A send was skipped (cooldown, blocklist or interview): make sure the contact isn't left
 // parked at `queued` by the "Reset for sending" that preceded the job.
@@ -242,12 +243,14 @@ const sendSingleEmail = inngest.createFunction(
         const followUpSubject = isFollowUp && contactDoc?.sentSubject && !/^re:/i.test(item.subject)
           ? `Re: ${contactDoc.sentSubject}`
           : item.subject;
-        const bodyHtml = bodyToHtml(item.body); // sent and stored in the thread: render once
+        // Profile card links get this contact's ?r= tag, so a view is credited to them.
+        const body = tagCardLinks(item.body, contactId);
+        const bodyHtml = bodyToHtml(body); // sent and stored in the thread: render once
         const info = await transporter.sendMail({
           from: `"${senderName}" <${senderEmail}>`,
           to: item.to,
           subject: followUpSubject,
-          text: item.body,
+          text: body,
           html: bodyHtml,
           ...threadHeaders,
           ...(attachments ? { attachments } : {}),
@@ -271,7 +274,7 @@ const sendSingleEmail = inngest.createFunction(
           $push: {
             statusHistory: { status: newStatus, changedAt: sentAt, note: isFollowUp ? 'Follow-up email sent' : 'Email sent' },
             thread: {
-              direction: 'outbound', subject: followUpSubject, text: item.body, html: bodyHtml,
+              direction: 'outbound', subject: followUpSubject, text: body, html: bodyHtml,
               messageId: info.messageId || null, inReplyTo: threadHeaders.inReplyTo || null, at: sentAt,
             },
           },
@@ -470,12 +473,14 @@ const sendEmailBulk = inngest.createFunction(
               const followUpSubject = isFollowUp && contactDoc?.sentSubject && !/^re:/i.test(item.subject)
                 ? `Re: ${contactDoc.sentSubject}`
                 : item.subject;
-              const bodyHtml = bodyToHtml(item.body); // sent and stored in the thread: render once
+              // Profile card links get this contact's ?r= tag, so a view is credited to them.
+              const body = tagCardLinks(item.body, item.contactId);
+              const bodyHtml = bodyToHtml(body); // sent and stored in the thread: render once
               const info = await transporter.sendMail({
                 from: `"${senderName}" <${senderEmail}>`,
                 to: item.to,
                 subject: followUpSubject,
-                text: item.body,
+                text: body,
                 html: bodyHtml,
                 ...threadHeaders,
                 ...(attachments ? { attachments } : {}),
@@ -505,7 +510,7 @@ const sendEmailBulk = inngest.createFunction(
                 $push: {
                   statusHistory: { status: newStatus, changedAt: sentAt, note: isFollowUp ? 'Follow-up email sent' : 'Email sent' },
                   thread: {
-                    direction: 'outbound', subject: followUpSubject, text: item.body, html: bodyHtml,
+                    direction: 'outbound', subject: followUpSubject, text: body, html: bodyHtml,
                     messageId: info.messageId || null, inReplyTo: threadHeaders.inReplyTo || null, at: sentAt,
                   },
                 },

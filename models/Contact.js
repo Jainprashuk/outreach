@@ -64,6 +64,10 @@ const contactSchema = new mongoose.Schema({
   // whenever a new reply comes in, so a fresh message always needs its own classification.
   replyClassifierOk: { type: Boolean, default: false },
   lastSentAt: { type: Date, default: null },
+  // Opens of your profile card through the tagged link in an email to this
+  // contact, bots and mail scanners excluded (lib/profileCard/track.js).
+  cardViews:    { type: Number, default: 0 },
+  cardViewedAt: { type: Date, default: null },
   followUpSentAt: { type: Date, default: null },
   // Latest message in each direction of the conversation. lastSentAt only covers sends from
   // this app; lastOutboundAt also covers replies you typed in Gmail, which is what decides

@@ -443,3 +443,11 @@ a.dash-row:hover { background: var(--bg2); }
 @media (max-width: 1000px) { .dash-two { grid-template-columns: 1fr; } .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px)  { .dash-kpi-value { font-size: 20px; } .dash-needs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .dash-task { padding: 12px; } .dash-task-n { font-size: 24px; } .dash-task-detail { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dash-status.s-run { animation: none; } .dash-task { transition: none; } }
+
+/* Profile card: "Viewed card 2×" next to a contact (components/CardViewsBadge.tsx). */
+.card-views-badge {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; vertical-align: middle;
+  padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap;
+  background: var(--accent-bg); color: var(--accent);
+}
+.card-views-badge .ti { font-size: 12px; }

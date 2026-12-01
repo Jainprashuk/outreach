@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
+import Switch from '../components/Switch';
 import VariablePills from '../components/VariablePills';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { bodyToHtml } from '../lib/format';
+import { loadProfileCardApi } from '../lib/api';
 import { CardSkeleton } from '../components/Skeleton';
 
 export default function Templates() {
@@ -16,6 +18,9 @@ export default function Templates() {
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [appendCard, setAppendCard] = useState(false);
+  const [cardVariant, setCardVariant] = useState('');
+  const [versions, setVersions] = useState<{ slug: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -25,6 +30,8 @@ export default function Templates() {
   useEffect(() => {
     Promise.all([app.loadTemplates(), app.loadSettings()])
       .catch(err => setError(err.message)).finally(() => setLoading(false));
+    // Card versions, for the "which version does {{profileLink}} open" choice.
+    loadProfileCardApi().then(v => setVersions((v.card.variants || []).map(x => ({ slug: x.slug, name: x.name || x.slug })))).catch(() => {});
   }, []);
 
   // Every other modal in the app closes on Escape; this one did not.
@@ -39,9 +46,9 @@ export default function Templates() {
     setEditingKey(key || null);
     if (key) {
       const tpl = app.templates[key];
-      setName(tpl.name); setSubject(tpl.subject); setBody(tpl.body);
+      setName(tpl.name); setSubject(tpl.subject); setBody(tpl.body); setAppendCard(!!tpl.appendCard); setCardVariant(tpl.cardVariant || '');
     } else {
-      setName(''); setSubject(''); setBody('');
+      setName(''); setSubject(''); setBody(''); setAppendCard(false); setCardVariant('');
     }
     setModalOpen(true);
   };
@@ -69,10 +76,10 @@ export default function Templates() {
     setSaving(true);
     try {
       if (editingKey) {
-        await app.updateTemplate(editingKey, { name: name.trim(), subject: subject.trim(), body: body.trim() });
+        await app.updateTemplate(editingKey, { name: name.trim(), subject: subject.trim(), body: body.trim(), appendCard, cardVariant });
         toast('Template updated.', 'success');
       } else {
-        await app.createTemplate({ name: name.trim(), subject: subject.trim(), body: body.trim() });
+        await app.createTemplate({ name: name.trim(), subject: subject.trim(), body: body.trim(), appendCard, cardVariant });
         toast('Template created.', 'success');
       }
       setModalOpen(false);
@@ -128,6 +135,7 @@ export default function Templates() {
           <div className="tpl-card-body">
             <div className="tpl-subject">Subject: {tpl.subject}</div>
             <div className="tpl-body-text" style={{ marginTop: 10 }} dangerouslySetInnerHTML={{ __html: bodyToHtml(tpl.body) }} />
+            {tpl.appendCard && <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 8 }}><i className="ti ti-id-badge-2" /> + profile card footer</div>}
           </div>
         </div>
       ))}
@@ -157,6 +165,20 @@ export default function Templates() {
                 Tip: use <code style={{ background: 'var(--bg2)', padding: '1px 4px', borderRadius: 3 }}>[link text](https://...)</code> for clickable links
               </div>
             </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 14 }}>
+              <Switch checked={appendCard} onChange={setAppendCard} label="Add my profile card footer" />
+              Add my <Link to="/profile-card">profile card</Link> footer (your links, then the card link) below the body
+            </label>
+            {(versions.length > 0 || cardVariant) && (
+              <div className="form-group">
+                <label className="form-label">Card version for {'{{profileLink}}'}</label>
+                <select value={cardVariant} onChange={e => setCardVariant(e.target.value)}>
+                  <option value="">Main card</option>
+                  {versions.map(v => <option key={v.slug} value={v.slug}>{v.name} (/{v.slug})</option>)}
+                  {cardVariant && !versions.some(v => v.slug === cardVariant) && <option value={cardVariant}>{cardVariant} (deleted, uses the main card)</option>}
+                </select>
+              </div>
+            )}
             <div className="form-group">
               <label className="form-label">Insert a variable</label>
               <div><VariablePills onInsert={insertVariable} /></div>

@@ -133,12 +133,17 @@ export const BUILTIN_VARIABLES = [
   { key: 'jobTitle', desc: 'The Naukri job you applied to (contacts from Naukri → Find people)' },
   { key: 'sender', desc: 'Your name' },
   { key: 'senderCompany', desc: 'Your company' },
+  { key: 'profileLink', desc: 'Link to your profile card (blank until it is published)' },
+  { key: 'profileLinks', desc: 'Your profile links on one line: LinkedIn · GitHub · …' },
 ];
 
 export const allVariables = (customVariables: CustomVariable[] | undefined) => [
   ...BUILTIN_VARIABLES.map(v => ({ ...v, custom: false })),
   ...(customVariables || []).map(v => ({ key: v.key, desc: v.value, custom: true })),
 ];
+
+// Same string as CARD_FOOTER in lib/renderTemplate.js.
+export const CARD_FOOTER = '\n\n{{profileLinks}}\n{{profileLink}}';
 
 export const renderTemplate = (
   templates: Record<string, Template>,
@@ -157,10 +162,17 @@ export const renderTemplate = (
       .replace(/{{sender}}/g, sender.name)
       .replace(/{{senderCompany}}/g, sender.company)
       .replace(/{{sentSubject}}/g, contact.sentSubject || '');
-    (sender.customVariables || []).forEach(v => {
+    // Profile card values first, then custom variables — the order lib/renderTemplate.js uses.
+    [...(sender.profileVars || []), ...(sender.customVariables || [])].forEach(v => {
       out = out.replace(new RegExp(`{{${v.key}}}`, 'g'), v.value || '');
     });
-    return out;
+    // Before settings load (or with no card) these must still come out blank.
+    return out.replace(/{{profileLinks?(?::[a-z0-9-]+)?}}/g, '');
   };
-  return { subject: replace(tpl.subject), body: replace(tpl.body) };
+  // Mirrors lib/renderTemplate.js: a template set to a card version links to it;
+  // the footer is appended, then blank lines trimmed.
+  const hasVersion = !!tpl.cardVariant && (sender.profileVars || []).some(v => v.key === `profileLink:${tpl.cardVariant}`);
+  const forVersion = (str: string) => (hasVersion ? str.replace(/{{profileLink}}/g, `{{profileLink:${tpl.cardVariant}}}`) : str);
+  if (!tpl.appendCard) return { subject: replace(forVersion(tpl.subject)), body: replace(forVersion(tpl.body)) };
+  return { subject: replace(forVersion(tpl.subject)), body: replace(forVersion(`${tpl.body.trimEnd()}${CARD_FOOTER}`)).trimEnd() };
 };

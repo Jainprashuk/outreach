@@ -211,6 +211,9 @@ const requireAuth = async (req, res, next) => {
   // under /api/share/, NOT for /api/share-link, which is owner-only management
   // and must stay behind auth. A bare /api/share prefix would swallow it.
   if (req.path.startsWith('/api/share/')) return next();
+  // Public profile cards (routes/publicCard.js). The whole /u/ namespace is
+  // public by design: it only ever serves what an owner chose to publish.
+  if (req.path.startsWith('/u/')) return next();
   // Allow static assets so the login page can load its CSS/JS
   if (/\.(css|js|woff2?|ttf|svg|ico|png|jpg|jpeg)$/.test(req.path)) return next();
 
@@ -408,6 +411,9 @@ const requireShareAuth = async (req, res, next) => {
   return res.status(401).json({ error: 'Unauthorized' });
 };
 
+// Public profile card pages — see the /u/ carve-out in requireAuth.
+app.use('/u', requireDb, require('./routes/publicCard'));
+
 // On the /api/share carve-out, so requireAuth lets it through without resolving
 // a session — it has to do that itself to answer whether the caller is signed in.
 app.get('/api/share/session', requireDb, async (req, res) => {
@@ -604,12 +610,13 @@ const { prospectsSearch } = require('./lib/prospectSearch');
 const { recruiterLinkedinFind } = require('./lib/recruiterLinkedin');
 const { companiesEnrich, companiesEnrichDaily } = require('./lib/discovery/enrich');
 const { sourcesHn, sourcesHnDaily, sourcesWeb, sourcesWebDaily } = require('./lib/sources/inngest');
+const { profileCardStatsDaily, profileCardStatsRefresh, profileCardLinksWeekly, profileCardLinksCheck } = require('./lib/profileCard/inngest');
 const { campaignsRunDue } = require('./lib/campaigns/inngest');
 // checkMailboxForUser is declared further down; function declarations are hoisted.
 const { mailboxSweep, mailboxCheckUser } = require('./lib/mailbox/inngest').createMailboxFunctions({ checkMailboxForUser });
 app.use('/api/inngest', serve({
   client: inngest,
-  functions: [sendEmailBatch, sendSingleEmail, sendEmailBulk, sendEmailDrip, resumeAfterQuota, quotaWatcher, lifecycleDailySweep, weeklyReportSweep, adminDigestSweep, lifecycleDeliver, aiKeysSweep, idlePauseSweep, prospectsSearch, recruiterLinkedinFind, companiesEnrich, companiesEnrichDaily, sourcesHn, sourcesHnDaily, sourcesWeb, sourcesWebDaily, reportFailedFunctions, campaignsRunDue, mailboxSweep, mailboxCheckUser],
+  functions: [sendEmailBatch, sendSingleEmail, sendEmailBulk, sendEmailDrip, resumeAfterQuota, quotaWatcher, lifecycleDailySweep, weeklyReportSweep, adminDigestSweep, lifecycleDeliver, aiKeysSweep, idlePauseSweep, prospectsSearch, recruiterLinkedinFind, companiesEnrich, companiesEnrichDaily, sourcesHn, sourcesHnDaily, sourcesWeb, sourcesWebDaily, reportFailedFunctions, campaignsRunDue, mailboxSweep, mailboxCheckUser, profileCardStatsDaily, profileCardStatsRefresh, profileCardLinksWeekly, profileCardLinksCheck],
 }));
 
 // Sign-in is an emailed one-time code; see routes/auth.js and lib/loginCode.js.
@@ -661,6 +668,8 @@ app.use('/api/campaigns', requireDb, require('./routes/campaigns'));
 // The floating Action Center: counts and the id lists its workflows start from.
 app.use('/api/action-center', requireDb, require('./routes/actionCenter'));
 app.use('/api/blocklist', requireDb, require('./routes/blocklist'));
+// The user's public profile card (the page itself is routes/publicCard.js).
+app.use('/api/profile-card', requireDb, require('./routes/profileCard'));
 // First-run setup. Below the /api stack above, so it inherits attachUser and
 // the mutation audit log like every other owner-scoped router.
 app.use('/api/onboarding', requireDb, require('./routes/onboarding'));
