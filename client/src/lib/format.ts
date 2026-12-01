@@ -135,6 +135,7 @@ export const BUILTIN_VARIABLES = [
   { key: 'senderCompany', desc: 'Your company' },
   { key: 'profileLink', desc: 'Link to your profile card (blank until it is published)' },
   { key: 'profileLinks', desc: 'Your profile links on one line: LinkedIn · GitHub · …' },
+  { key: 'profileCardLink', desc: '“View my profile card” as a link (blank until it is published)' },
 ];
 
 export const allVariables = (customVariables: CustomVariable[] | undefined) => [
@@ -142,8 +143,16 @@ export const allVariables = (customVariables: CustomVariable[] | undefined) => [
   ...(customVariables || []).map(v => ({ key: v.key, desc: v.value, custom: true })),
 ];
 
-// Same string as CARD_FOOTER in lib/renderTemplate.js.
-export const CARD_FOOTER = '\n\n{{profileLinks}}\n{{profileLink}}';
+// The card footer: the card's links the email doesn't already contain, then
+// "View my profile card". IDENTICAL to cardFooter() in lib/renderTemplate.js.
+const MD_LINK = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+const normUrl = (u: string) => u.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+export function cardFooter(body: string, links: string, cardLink: string): string {
+  const present = new Set((body.match(/https?:\/\/[^\s)\]<>"']+/g) || []).map(normUrl));
+  const kept = [...links.matchAll(MD_LINK)].filter(m => !present.has(normUrl(m[2]))).map(m => m[0]);
+  const parts = [...kept, cardLink].filter(Boolean);
+  return parts.length ? `\n\n${parts.join(' · ')}` : '';
+}
 
 export const renderTemplate = (
   templates: Record<string, Template>,
@@ -167,12 +176,17 @@ export const renderTemplate = (
       out = out.replace(new RegExp(`{{${v.key}}}`, 'g'), v.value || '');
     });
     // Before settings load (or with no card) these must still come out blank.
-    return out.replace(/{{profileLinks?(?::[a-z0-9-]+)?}}/g, '');
+    return out.replace(/{{profile(?:Links?|CardLink)(?::[a-z0-9-]+)?}}/g, '');
   };
   // Mirrors lib/renderTemplate.js: a template set to a card version links to it;
   // the footer is appended, then blank lines trimmed.
   const hasVersion = !!tpl.cardVariant && (sender.profileVars || []).some(v => v.key === `profileLink:${tpl.cardVariant}`);
-  const forVersion = (str: string) => (hasVersion ? str.replace(/{{profileLink}}/g, `{{profileLink:${tpl.cardVariant}}}`) : str);
-  if (!tpl.appendCard) return { subject: replace(forVersion(tpl.subject)), body: replace(forVersion(tpl.body)) };
-  return { subject: replace(forVersion(tpl.subject)), body: replace(forVersion(`${tpl.body.trimEnd()}${CARD_FOOTER}`)).trimEnd() };
+  const forVersion = (str: string) => (hasVersion
+    ? str.replace(/{{(profileLink|profileCardLink)}}/g, (_, k) => `{{${k}:${tpl.cardVariant}}}`)
+    : str);
+  const render = (str: string) => replace(forVersion(str));
+  const subject = render(tpl.subject);
+  const out = render(tpl.body);
+  if (!tpl.appendCard) return { subject, body: out };
+  return { subject, body: `${out.trimEnd()}${cardFooter(out, render('{{profileLinks}}'), render('{{profileCardLink}}'))}` };
 };

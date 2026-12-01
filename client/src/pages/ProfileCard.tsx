@@ -518,7 +518,9 @@ export default function ProfileCard() {
 
           <Section icon="ti-mail" title="Use it in emails" sub="Two template variables fill themselves from this card">
             <div className="pc-vars" style={{ fontSize: 13, display: 'grid', gap: 8 }}>
-              <div style={{ color: 'var(--text2)' }}>Or switch on <b>Add my profile card footer</b> in a template to add both below the email automatically.</div>
+              <div style={{ color: 'var(--text2)' }}>Or switch on <b>Add my profile card footer</b> in a template: one line under the email with your links that aren’t already in it, then <b>View my profile card</b>.</div>
+              <div><code>{'{{profileCardLink}}'}</code> → “View my profile card” as a link, so the long tracked address never shows.
+                <button className="pc-icon-btn" type="button" title="Copy variable" onClick={() => copy('{{profileCardLink}}', 'Variable')}><i className="ti ti-copy" /></button></div>
               <div><code>{'{{profileLink}}'}</code> → {live ? <a href={view.url} target="_blank" rel="noreferrer">{view.url}</a> : <span style={{ color: 'var(--text3)' }}>blank until the card is published</span>}
                 <button className="pc-icon-btn" type="button" title="Copy variable" onClick={() => copy('{{profileLink}}', 'Variable')}><i className="ti ti-copy" /></button></div>
               <div><code>{'{{profileLinks}}'}</code> → your visible links on one line, e.g. “LinkedIn · GitHub · LeetCode”, each a real link in the sent email. Email and phone are left out.

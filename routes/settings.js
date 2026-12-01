@@ -17,7 +17,7 @@ const RAW_PROVIDERS = {
 
 const router = express.Router();
 
-const RESERVED_VARIABLES = ['name', 'company', 'role', 'sender', 'senderCompany', 'profileLink', 'profileLinks'];
+const RESERVED_VARIABLES = ['name', 'company', 'role', 'sender', 'senderCompany', 'profileLink', 'profileLinks', 'profileCardLink'];
 const VARIABLE_KEY_RE = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
 const RESUME_TYPES = new Set([

@@ -167,7 +167,7 @@ export default function Templates() {
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 14 }}>
               <Switch checked={appendCard} onChange={setAppendCard} label="Add my profile card footer" />
-              Add my <Link to="/profile-card">profile card</Link> footer (your links, then the card link) below the body
+              Add my <Link to="/profile-card">profile card</Link> footer below the body: one line with your links that aren’t already in the email, then “View my profile card”
             </label>
             {(versions.length > 0 || cardVariant) && (
               <div className="form-group">
