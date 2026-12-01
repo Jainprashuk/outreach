@@ -1233,6 +1233,8 @@ export interface AdminUserRow {
   lastLoginAt: string | null;
   /** Last time a person used the app (hour granularity). Null before lifecycle emails shipped. */
   lastActiveAt?: string | null;
+  /** Set while the idle pause holds their automations (15 days without a visit). */
+  idlePausedAt?: string | null;
   /** Email types off for this account: by an admin, and by the user's own choice. */
   emails?: { blockedByAdmin: LifecycleType[]; optOut: string[] };
   activeSessions: number;
@@ -2104,7 +2106,7 @@ export const deleteNaukriResumeApi = () =>
 // ── Lifecycle emails & reports ───────────────────────────────────────────────
 
 export type LifecycleType = 'welcome' | 'setup-reminder' | 'inactive' | 'weekly-report' | 'manual-report' | 'admin-daily'
-  | 'ai-key-announce' | 'ai-key-ended' | 'cloud-browser';
+  | 'ai-key-announce' | 'ai-key-ended' | 'cloud-browser' | 'idle-pause-warning' | 'idle-paused';
 
 export interface LifecycleConfig {
   enabled: boolean;

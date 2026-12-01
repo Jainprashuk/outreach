@@ -36,6 +36,8 @@ const { classifyReply } = require('./lib/replyClassifier');
 const actionQueue = require('./lib/actionQueue');
 const { runBackfillBatch } = require('./routes/contacts');
 const { notifyMailboxScan, notifyInterviewsDue } = require('./lib/mailboxNotifications');
+const idlePause = require('./lib/idlePause');
+const { notify } = require('./lib/notify');
 const { createContactIndex } = require('./lib/mailboxContacts');
 const Lead = require('./models/Lead');
 const { serialize: serializeLead, leadOutcomes } = require('./routes/leads');
@@ -415,7 +417,7 @@ app.get('/api/share/session', requireDb, async (req, res) => {
     try {
       const session = await resolveSession(req);
       if (session) {
-        const doc = await User.findById(session.userId, { email: 1, name: 1, isAdmin: 1, libraryAccess: 1, status: 1, onboarding: 1 }).lean();
+        const doc = await User.findById(session.userId, { email: 1, name: 1, isAdmin: 1, libraryAccess: 1, status: 1, onboarding: 1, idlePausedAt: 1 }).lean();
         // isAdmin and onboarding live INSIDE `user`, which is only ever
         // populated once resolveSession has succeeded. That keeps them
         // structurally unreachable on the public share path below, which this
@@ -440,6 +442,9 @@ app.get('/api/share/session', requireDb, async (req, res) => {
             isAdmin: doc.isAdmin === true,
             canSeeLibrary: canSeeLibrary(doc),
             onboarded: isOnboarded(doc),
+            // Set while the idle pause holds this account's automations
+            // (lib/idlePause.js): the popover and banner show until Continue.
+            automationsPausedAt: doc.idlePausedAt || null,
           };
         }
       }
@@ -594,7 +599,7 @@ app.get('/api/share-link', requireDb, attachUser, async (req, res) => {
 const { serve } = require('inngest/express');
 const { inngest } = require('./inngest');
 const { sendEmailBatch, sendSingleEmail, sendEmailBulk, sendEmailDrip, resumeAfterQuota, quotaWatcher, reportFailedFunctions } = require('./inngest-fns');
-const { lifecycleDailySweep, weeklyReportSweep, adminDigestSweep, lifecycleDeliver, aiKeysSweep } = require('./lib/lifecycle/inngest');
+const { lifecycleDailySweep, weeklyReportSweep, adminDigestSweep, lifecycleDeliver, aiKeysSweep, idlePauseSweep } = require('./lib/lifecycle/inngest');
 const { prospectsSearch } = require('./lib/prospectSearch');
 const { recruiterLinkedinFind } = require('./lib/recruiterLinkedin');
 const { companiesEnrich, companiesEnrichDaily } = require('./lib/discovery/enrich');
@@ -604,7 +609,7 @@ const { campaignsRunDue } = require('./lib/campaigns/inngest');
 const { mailboxSweep, mailboxCheckUser } = require('./lib/mailbox/inngest').createMailboxFunctions({ checkMailboxForUser });
 app.use('/api/inngest', serve({
   client: inngest,
-  functions: [sendEmailBatch, sendSingleEmail, sendEmailBulk, sendEmailDrip, resumeAfterQuota, quotaWatcher, lifecycleDailySweep, weeklyReportSweep, adminDigestSweep, lifecycleDeliver, aiKeysSweep, prospectsSearch, recruiterLinkedinFind, companiesEnrich, companiesEnrichDaily, sourcesHn, sourcesHnDaily, sourcesWeb, sourcesWebDaily, reportFailedFunctions, campaignsRunDue, mailboxSweep, mailboxCheckUser],
+  functions: [sendEmailBatch, sendSingleEmail, sendEmailBulk, sendEmailDrip, resumeAfterQuota, quotaWatcher, lifecycleDailySweep, weeklyReportSweep, adminDigestSweep, lifecycleDeliver, aiKeysSweep, idlePauseSweep, prospectsSearch, recruiterLinkedinFind, companiesEnrich, companiesEnrichDaily, sourcesHn, sourcesHnDaily, sourcesWeb, sourcesWebDaily, reportFailedFunctions, campaignsRunDue, mailboxSweep, mailboxCheckUser],
 }));
 
 // Sign-in is an emailed one-time code; see routes/auth.js and lib/loginCode.js.
@@ -991,12 +996,15 @@ async function releaseMailboxScan(userId, lease) {
     .catch(err => console.error('[mailbox] lease release failed:', err.message));
 }
 
-async function runMailboxCheck(userId, sender, { sentLookbackDays = null, phase = null, carry = null } = {}) {
+// `catchUpDays` widens both lookback caps for one scan: the first check after an
+// idle pause (lib/idlePause.js), which may follow weeks without any check.
+async function runMailboxCheck(userId, sender, { sentLookbackDays = null, phase = null, carry = null, catchUpDays = null } = {}) {
   const settings = await Settings.findOne({ userId: userId }, { 'resume.data': 0 });
   const lastChecked = settings?.lastMailboxCheckAt ?? null;
 
-  const fallbackBounce = new Date(Date.now() - BOUNCE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  const fallbackReply  = new Date(Date.now() - REPLY_LOOKBACK_DAYS  * 24 * 60 * 60 * 1000);
+  const catchUp = Math.min(Number(catchUpDays) || 0, 120);
+  const fallbackBounce = new Date(Date.now() - Math.max(BOUNCE_LOOKBACK_DAYS, catchUp) * 24 * 60 * 60 * 1000);
+  const fallbackReply  = new Date(Date.now() - Math.max(REPLY_LOOKBACK_DAYS, catchUp)  * 24 * 60 * 60 * 1000);
   const bounceSince = lastChecked
     ? new Date(Math.max(lastChecked.getTime() - BUFFER_MS, fallbackBounce.getTime()))
     : fallbackBounce;
@@ -1231,6 +1239,52 @@ async function runMailboxCheck(userId, sender, { sentLookbackDays = null, phase 
 // routes/admin.js runs one account's scan from the user drawer; handed over
 // here because requiring server.js from a router would be circular.
 app.locals.checkMailboxForUser = checkMailboxForUser;
+
+// ── Idle pause (lib/idlePause.js) ───────────────────────────────────────────
+// What is paused, for the popover. Only the signed-in person's own account.
+app.get('/api/account/idle-pause', requireDb, async (req, res) => {
+  try {
+    if (!req.session) return res.status(401).json({ error: 'Sign in first' });
+    const u = await User.findById(req.userId, { idlePausedAt: 1 }).lean();
+    if (!u || !u.idlePausedAt) return res.json({ paused: false });
+    const summary = await idlePause.pauseSummary(req.userId, { paused: true });
+    res.json({
+      paused: true,
+      pausedAt: u.idlePausedAt,
+      // Roughly the last visit: this visit has already moved lastActiveAt, and
+      // the sweep pauses on the day the 15 days run out.
+      awaySince: new Date(new Date(u.idlePausedAt).getTime() - idlePause.IDLE_PAUSE_DAYS * idlePause.DAY_MS),
+      lines: idlePause.summaryLines(summary),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Continue: restarts everything the idle pause held, and catches up the mailbox
+// for the whole time it went unchecked (the normal scan looks back 7/30 days).
+app.post('/api/account/resume-automations', requireDb, async (req, res) => {
+  try {
+    if (!req.session) return res.status(401).json({ error: 'Sign in first' });
+    const r = await idlePause.resumeIdleUser(req.userId);
+    if (!r) return res.json({ ok: true, resumed: false });
+    const s = await Settings.findOne({ userId: req.userId }, { gmailAppPasswordEnc: 1, lastMailboxCheckAt: 1 }).lean();
+    if (s && s.gmailAppPasswordEnc) {
+      const from = s.lastMailboxCheckAt ? new Date(s.lastMailboxCheckAt) : r.pausedAt;
+      const catchUpDays = Math.ceil((Date.now() - new Date(from).getTime()) / idlePause.DAY_MS) + 1;
+      await inngest.send({ name: 'mailbox/check.user', data: { userId: String(req.userId), phased: true, catchUpDays } })
+        .catch(err => console.error('[idle-pause] catch-up mailbox check not queued:', err.message));
+    }
+    await notify(req.userId, {
+      type: 'automations.resumed', title: 'Automations restarted',
+      body: 'Campaigns, job-site runs and mailbox checks are back on.', link: '/campaigns',
+      dedupeKey: `automations.resumed:${new Date(r.pausedAt).toISOString()}`,
+    }).catch(() => {});
+    res.json({ ok: true, resumed: true, jobs: r.jobs, jobsNoCredentials: r.jobsNoCredentials });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // POST /api/check-mailbox
 // A signed-in person checks their own mailbox. The cron has no session, so it

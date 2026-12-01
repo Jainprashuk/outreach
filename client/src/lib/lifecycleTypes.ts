@@ -59,6 +59,16 @@ export const EMAIL_TYPES: EmailTypeMeta[] = [
     what: 'Their job platforms now run in the cloud: what that means for their logins (kept on your server, which you can access), the steps, and their link.',
     when: 'When you click Save + issue token in their Cloud worker section. Once per token issued.',
   },
+  {
+    key: 'idle-pause-warning', label: 'Automations: pausing soon', icon: 'ti-hourglass', pref: null,
+    what: 'They have not visited for 12 days: everything that runs on its own (listed) pauses in 3 days unless they open Outreach.',
+    when: 'Once per quiet spell, 12 days after the last visit, while Idle pause is on. Daily check at 09:30 IST. Admins never get it.',
+  },
+  {
+    key: 'idle-paused', label: 'Automations: paused', icon: 'ti-player-pause', pref: null,
+    what: 'Their automations are now paused (listed), plus replies that came in, and how to restart: log in and press Continue.',
+    when: 'Once per pause, 15 days after the last visit, while Idle pause is on. Daily check at 09:30 IST. The pause happens even when this email is off.',
+  },
 ];
 
 export type EffectiveTone = 'on' | 'off' | 'blocked' | 'optout' | 'test';

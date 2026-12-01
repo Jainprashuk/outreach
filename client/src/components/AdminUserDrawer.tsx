@@ -8,6 +8,7 @@ import {
   adminCheckMailboxApi, adminPauseSendingApi, adminResumeSendingApi, adminRevokeSessionsApi,
   adminRemoveCloudWorkerApi, adminSetCloudWorkerApi, adminSendEmailNowApi, adminSetLibraryAccessApi, adminSetAiFallbackApi, adminUpdateUserApi, type AdminSendNowType, type AdminUserRow,
 } from '../lib/api';
+import { adminIdleResumeApi } from '../lib/idlePauseApi';
 
 // Admin → Overview → click an account. Everything an admin can do to ONE
 // account, in one place. Every number here comes from the fleet row (counts
@@ -179,6 +180,7 @@ export default function AdminUserDrawer({ row, isSelf, onClose, onChanged, onOpe
               {row.status === 'active' && <span className="badge badge-sent">active</span>}
               {row.status === 'invited' && <span className="badge badge-pending">never signed in</span>}
               {row.status === 'disabled' && <span className="badge badge-rejected">disabled</span>}
+              {row.idlePausedAt && <span className="badge badge-pending" title="15 days without a visit: their automations are stopped until they press Continue">idle-paused since {new Date(row.idlePausedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
               {isSelf && <span className="badge">you</span>}
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 5 }}>
@@ -229,6 +231,21 @@ export default function AdminUserDrawer({ row, isSelf, onClose, onChanged, onOpe
             })}
           >{spin('resume', 'ti-player-play')} Resume</button>
         </div>
+        {row.idlePausedAt && (
+          <div className="ud-action">
+            <div className="ud-action-text">
+              <div>Restart idle-paused automations</div>
+              <div>Paused {ago(row.idlePausedAt)} after 15 days without a visit. Does what their own Continue button does.</div>
+            </div>
+            <button className="btn btn-xs" type="button" disabled={!!busy}
+              onClick={() => run('idle-resume', async () => {
+                const r = await adminIdleResumeApi(id);
+                if (!r.resumed) return 'Not paused any more';
+                return `Restarted · ${r.jobs || 0} batch(es) resumed${r.jobsNoCredentials ? ` · ${r.jobsNoCredentials} need their Gmail password` : ''}`;
+              }, { confirm: `Restart every automation for ${row.email}? They have not visited in 15+ days.` })}
+            >{spin('idle-resume', 'ti-player-play')} Restart</button>
+          </div>
+        )}
         <div className="ud-action">
           <div className="ud-action-text">
             <div>Check their mailbox now</div>

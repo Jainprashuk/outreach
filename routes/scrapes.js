@@ -10,6 +10,7 @@ const { reportIssue } = require('../lib/issues');
 const { notify } = require('../lib/notify');
 const { WORKER_OFFLINE_MS, workerBack } = require('../lib/workerWatch');
 const { logEvent } = require('../lib/activityLog');
+const { isIdlePaused } = require('../lib/idlePause');
 
 const router = express.Router();
 
@@ -279,7 +280,9 @@ router.post('/claim', async (req, res) => {
     // Materialise a scheduled run if one is due and nothing is already active.
     const schedule = await ScrapeSchedule.getForUser(req.userId);
     const due = dueOccurrence(schedule, new Date());
-    if (due) {
+    // Idle-paused (lib/idlePause.js): no scheduled runs until the user presses
+    // Continue. Runs they queue by hand still go through below.
+    if (due && !(await isIdlePaused(req.userId))) {
       const active = await ScrapeRun.findOne({ userId: req.userId, status: { $in: ACTIVE }, ...BASE_FILTER }).lean();
       if (!active) {
         await ScrapeRun.create({ userId: req.userId, queries: cleanQueries(schedule.queries), trigger: 'scheduled' });

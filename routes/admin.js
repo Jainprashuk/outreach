@@ -85,6 +85,7 @@ const { naukriAnalytics } = require('../lib/naukriAnalytics');
 const { failStaleNaukriRuns } = require('../lib/staleNaukriRuns');
 const { istMidnight, resolvePeriod, labelFor } = require('../lib/reportPeriod');
 const { pauseAllForUser, resumeAllForUser, adminPausedCounts } = require('../lib/userSending');
+const idlePause = require('../lib/idlePause');
 const unsubscribe = require('../lib/lifecycle/unsubscribe');
 const { platformOfDoc, labelOf: platformLabel } = require('../lib/platforms');
 
@@ -156,7 +157,7 @@ router.get('/users', async (req, res) => {
       User.find(inApp(), {
         email: 1, name: 1, createdAt: 1, lastLoginAt: 1, isAdmin: 1, status: 1,
         onboarding: 1, workerTokenHash: 1, shareTokenHash: 1, libraryAccess: 1, libraryOptOut: 1,
-        lastActiveAt: 1, emailOptOut: 1, emailBlockedByAdmin: 1, aiOwnerFallback: 1, cloudScreenUrl: 1, cloudConsentAt: 1,
+        lastActiveAt: 1, emailOptOut: 1, emailBlockedByAdmin: 1, aiOwnerFallback: 1, cloudScreenUrl: 1, cloudConsentAt: 1, idlePausedAt: 1,
       }).sort({ createdAt: 1 }).lean(),
 
       countByUserAnd(Contact, 'status',
@@ -307,6 +308,8 @@ router.get('/users', async (req, res) => {
         createdAt: u.createdAt || null,
         lastLoginAt: u.lastLoginAt || null,
         lastActiveAt: u.lastActiveAt || null,
+        // Set while the idle pause holds their automations (lib/idlePause.js).
+        idlePausedAt: u.idlePausedAt || null,
         // Enum keys only: which email types are off for this account, and why.
         emails: {
           blockedByAdmin: (u.emailBlockedByAdmin || []).filter(isType),
@@ -1156,7 +1159,7 @@ const auditAction = (req, target, action, message, meta = {}, userMessage = null
  */
 router.get('/users/:id/analytics', async (req, res) => {
   try {
-    const target = await loadTarget(req, res, { email: 1, name: 1, status: 1, isAdmin: 1, lastActiveAt: 1, createdAt: 1 });
+    const target = await loadTarget(req, res, { email: 1, name: 1, status: 1, isAdmin: 1, lastActiveAt: 1, createdAt: 1, idlePausedAt: 1 });
     if (!target) return;
     let p;
     try { p = resolvePeriod(req.query); } catch (err) { return res.status(400).json({ error: err.message }); }
@@ -1193,6 +1196,7 @@ router.get('/users/:id/analytics', async (req, res) => {
       user: {
         id: id(userId), email: target.email, name: target.name || '', status: target.status,
         isAdmin: target.isAdmin === true, lastActiveAt: target.lastActiveAt || null, createdAt: target.createdAt,
+        idlePausedAt: target.idlePausedAt || null,
       },
       label: labelFor(p),
       report: clean.report,
@@ -1330,6 +1334,60 @@ router.post('/users/:id/sending/resume', async (req, res) => {
     auditAction(req, target, 'resume-sending', `resumed ${r.jobs} batch(es), ${r.campaigns} campaign(s)`, r,
       (r.jobs || r.campaigns) ? `An administrator resumed your sending (${r.jobs} batch(es), ${r.campaigns} campaign(s))` : null);
     res.json({ ok: true, ...r });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** POST /api/admin/users/:id/idle-resume — what the user's own Continue does. */
+router.post('/users/:id/idle-resume', async (req, res) => {
+  try {
+    const target = await loadTarget(req, res);
+    if (!target) return;
+    const r = await idlePause.resumeIdleUser(target._id);
+    if (!r) return res.json({ ok: true, resumed: false });
+    auditAction(req, target, 'idle-resume', `resumed after idle pause (${r.jobs} batch(es))`, r,
+      'An administrator restarted your paused automations');
+    res.json({ ok: true, resumed: true, ...r });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Idle pause switch + preview (lib/idlePause.js) ──────────────────────────
+async function idlePauseView() {
+  const config = await idlePause.getIdlePauseConfig();
+  const [plan, paused] = await Promise.all([
+    idlePause.idlePlan(new Date(), config),
+    User.find(inApp({ idlePausedAt: { $ne: null } }), { email: 1, idlePausedAt: 1 }).sort({ idlePausedAt: -1 }).lean(),
+  ]);
+  const row = (x) => ({ id: id(x.userId), email: x.email, idleDays: x.idleDays, pauseOn: x.pauseOn });
+  return {
+    config,
+    warnDays: idlePause.IDLE_WARN_DAYS, pauseDays: idlePause.IDLE_PAUSE_DAYS,
+    warn: plan.warn.map(row),
+    pause: plan.pause.map(row),
+    paused: paused.map(u => ({ id: id(u._id), email: u.email, pausedAt: u.idlePausedAt })),
+  };
+}
+
+router.get('/idle-pause', async (_req, res) => {
+  try { res.json(await idlePauseView()); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// PUT /api/admin/idle-pause { mode: 'off' | 'dry-run' | 'on' }
+router.put('/idle-pause', async (req, res) => {
+  try {
+    const mode = req.body && req.body.mode;
+    const admin = await User.findById(req.userId, { email: 1 }).lean();
+    try {
+      await idlePause.setIdlePauseMode(mode, { id: req.userId, email: admin ? admin.email : '' });
+    } catch (err) { return res.status(400).json({ error: err.message }); }
+    logEvent({
+      userId: req.userId, category: 'admin', action: 'idle-pause-mode',
+      message: `Idle pause: ${mode}`, meta: { mode },
+    }).catch(() => {});
+    res.json(await idlePauseView());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

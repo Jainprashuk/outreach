@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { useSession } from '../context/SessionContext';
 import AdminEmailsCard from '../components/AdminEmailsCard';
 import AdminEmailSchedule from '../components/AdminEmailSchedule';
+import AdminIdlePauseCard from '../components/AdminIdlePauseCard';
 import AdminIssues from '../components/AdminIssues';
 import AdminSending from '../components/AdminSending';
 import AdminAiLogs from '../components/AdminAiLogs';
@@ -286,6 +287,7 @@ export default function Admin() {
               <>
                 <AdminEmailsCard data={emails} reload={loadEmails} />
                 <AdminEmailSchedule />
+                <AdminIdlePauseCard />
               </>
             )}
           </main>

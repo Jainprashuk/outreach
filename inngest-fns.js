@@ -15,6 +15,7 @@ const { reportIssue } = require('./lib/issues');
 const { QUOTA_REASON, isQuotaError, pauseForQuota, resumeNextForAccount, markQuotaRecovered } = require('./lib/sendQuota');
 const { DEAD_ADDRESS_ERROR, isDeadAddress, lastRealStatus } = require('./lib/deadAddress');
 const db = require('./db');
+const { pausedUserIds } = require('./lib/idlePause');
 
 // A send was skipped (cooldown, blocklist or interview): make sure the contact isn't left
 // parked at `queued` by the "Reset for sending" that preceded the job.
@@ -620,7 +621,10 @@ const quotaWatcher = inngest.createFunction(
         { $group: { _id: { userId: '$userId', senderEmail: '$senderEmail' } } },
       ]);
       const resumed = [];
+      // An idle-paused account's quota-held batches wait for Continue (lib/idlePause.js).
+      const idle = new Set((await pausedUserIds()).map(String));
       for (const { _id } of accounts) {
+        if (idle.has(String(_id.userId))) continue;
         try {
           const jobId = await resumeNextForAccount({ userId: _id.userId, senderEmail: _id.senderEmail });
           if (jobId) resumed.push(jobId);

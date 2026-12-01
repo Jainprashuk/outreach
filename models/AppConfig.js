@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 // App-wide switches that an admin flips at runtime, one document per `key`.
 //
-// Keys: 'lifecycle' (lib/lifecycle/config.js) and 'aiKeys' (lib/ai/keys.js). THE ABSENCE OF THE DOCUMENT MEANS
+// Keys: 'lifecycle' (lib/lifecycle/config.js), 'aiKeys' (lib/ai/keys.js) and 'idlePause' (lib/idlePause.js). THE ABSENCE OF THE DOCUMENT MEANS
 // "EVERYTHING OFF": a database that has never had the admin panel opened — prod
 // on the day this ships — sends no lifecycle email at all. Nothing may treat a
 // missing row as a default-on, which is why lib/lifecycle/config.js reads it
@@ -40,6 +40,13 @@ const appConfigSchema = new mongoose.Schema({
     // When enforce first went on — the announcement email is sent once per user
     // after this. Kept so a re-enable doesn't look like a fresh rollout.
     enforcedAt:   { type: Date, default: null },
+  },
+  // Idle pause (lib/idlePause.js). A missing row reads as 'dry-run': the sweep
+  // only reports who it WOULD warn or pause. liveSince is the first time mode
+  // went 'on' — nobody's 15 days are counted from before it.
+  idlePause: {
+    mode:      { type: String, enum: ['off', 'dry-run', 'on'], default: 'dry-run' },
+    liveSince: { type: Date, default: null },
   },
   changes: { type: [changeSchema], default: [] },
 }, { timestamps: true });

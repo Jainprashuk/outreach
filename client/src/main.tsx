@@ -10,6 +10,7 @@ import { ActionQueueProvider } from './context/ActionQueueContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { PulseProvider } from './context/PulseContext';
 import InterviewReminders from './components/InterviewReminders';
+import IdlePauseModal from './components/IdlePauseModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { installGlobalIssueHandlers } from './lib/issueReporter';
 import './styles/pages.css';
@@ -35,6 +36,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 {/* Sibling of <App /> so it survives client-side navigation and
                     fires once per fresh load, not once per route change. */}
                 <InterviewReminders />
+                {/* After InterviewReminders, so it sits on top when both open. */}
+                <IdlePauseModal />
                 </NotificationProvider>
               </ActionQueueProvider>
               </PulseProvider>

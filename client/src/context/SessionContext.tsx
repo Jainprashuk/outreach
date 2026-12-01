@@ -14,6 +14,9 @@ export interface SessionUser {
   canSeeLibrary?: boolean;
   /** Has finished first-run setup. */
   onboarded: boolean;
+  /** Set while the idle pause holds this account's automations (ISO). The
+   *  popover and banner show until the user presses Continue. */
+  automationsPausedAt?: string | null;
 }
 
 interface Session {

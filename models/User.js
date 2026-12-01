@@ -17,6 +17,10 @@ const userSchema = new mongoose.Schema({
   // Last time a person (a session, never cron/worker/share) hit the API. Written
   // at most once an hour — see touchActivity in lib/lifecycle/activity.js.
   lastActiveAt: { type: Date, default: null },
+  // Set by the daily idle-pause sweep (lib/idlePause.js) after 15 days without
+  // a visit. While set, every scheduled job skips this account; only the user's
+  // own "Continue" (or an admin) clears it. Logging in does NOT clear it.
+  idlePausedAt: { type: Date, default: null },
 
   // Lifecycle email controls. Both are lists of what is OFF, so that a missing
   // field — every account that existed before this — reads as "all on" under

@@ -19,6 +19,7 @@ const applyNote = require('../lib/applyNote');
 const { applyFilters, parseSalaryLpa, parsePostedAgeDays, cityVariants } = require('../lib/naukriFilters');
 const { reportIssue } = require('../lib/issues');
 const { failStaleNaukriRuns: failStaleRuns } = require('../lib/staleNaukriRuns');
+const { isIdlePaused } = require('../lib/idlePause');
 
 // The sweep gives up on a run only after 30 minutes of silence, so running it on
 // every worker check-in (every 20s, per platform) bought nothing. /claim runs it
@@ -2604,8 +2605,10 @@ router.post('/claim', async (req, res) => {
     // Materialise the scheduled runs if an occurrence is due and nothing is
     // already active. One occurrence fans out into the runs its slot asks for,
     // created in execution order: refresh, then harvest, then apply.
+    // Idle-paused (lib/idlePause.js): the schedule does not fire. Left unstamped,
+    // so a slot still inside catchUpHours runs once the user presses Continue.
     const due = dueSlot(config.schedule, new Date());
-    if (due) {
+    if (due && !(await isIdlePaused(req.userId))) {
       const active = await NaukriRun.findOne({ userId: req.userId, status: { $in: ACTIVE }, ...pq, ...BASE_FILTER }).lean();
       // A slot that comes due while a run is active WAITS for it rather than
       // being spent: it fires on the first poll after the active run ends, as
