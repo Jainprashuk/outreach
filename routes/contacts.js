@@ -10,6 +10,7 @@ const { classifyReply } = require('../lib/replyClassifier');
 const { chainFor } = require('../lib/classify/providers');
 const { deadline } = require('../lib/http');
 const actionQueue = require('../lib/actionQueue');
+const { setGmailStar } = require('../lib/mailbox/gmailStar');
 const contactList = require('../lib/contactList');
 const contactListDb = require('../lib/contactListDb');
 const analyticsSummary = require('../lib/analyticsSummary');
@@ -685,12 +686,29 @@ router.patch('/:id', async (req, res) => {
         action: actionQueue.forCategory(category, new Date()),
       });
     }
+    if ('important' in req.body) {
+      if (typeof req.body.important !== 'boolean') return res.status(400).json({ error: 'important must be true or false' });
+      update.important = req.body.important;
+      update.importantAt = req.body.important ? new Date() : null;
+    }
     const op = { $set: update };
     if (update.status) {
       op.$push = { statusHistory: { status: update.status, changedAt: new Date(), note: 'Manual status change' } };
     }
-    const contact = await Contact.findOneAndUpdate({ _id: req.params.id, userId: req.userId }, op, { returnDocument: 'after', lean: true });
+    let contact = await Contact.findOneAndUpdate({ _id: req.params.id, userId: req.userId }, op, { returnDocument: 'after', lean: true });
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
+    // Mirror the star to Gmail. The app's flag stands either way; a failed push is retried
+    // by the next mailbox scan (lib/mailbox/gmailStar.js syncStars).
+    if ('important' in update) {
+      const gmailStar = await setGmailStar(req.userId, contact, update.important);
+      contact = await Contact.findOneAndUpdate({ _id: contact._id, userId: req.userId }, {
+        $set: {
+          importantGmailPending: gmailStar === 'failed',
+          importantInGmail: gmailStar === 'ok' && update.important,
+        },
+      }, { returnDocument: 'after', lean: true }) || contact;
+      return res.json({ ...serialize(contact), gmailStar });
+    }
     res.json(serialize(contact));
   } catch (err) {
     res.status(500).json({ error: err.message });

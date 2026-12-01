@@ -74,3 +74,11 @@
   .mbx-keys { display: none; }
   .mbx-mini-list { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; padding: 10px 12px; }
 }
+
+/* Important (star) — mirrored to Gmail's star */
+.mailbox-row-star { background: none; border: 0; padding: 0 2px; cursor: pointer; line-height: 1; font-size: 14px; color: var(--text3); opacity: 0; transition: opacity .12s ease, color .12s ease; }
+.mailbox-row:hover .mailbox-row-star, .mailbox-row-star:focus-visible { opacity: .7; }
+.mailbox-row-star:hover { opacity: 1; color: var(--amber); }
+.mailbox-row-star.is-on { opacity: 1; color: var(--amber); }
+.mailbox-star-btn.is-on { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); }
+@media (hover: none) { .mailbox-row-star { opacity: .55; } }

@@ -39,6 +39,15 @@ const contactSchema = new mongoose.Schema({
   repliedAt: { type: Date, default: null },
   replySnippet: { type: String, default: null },
   replyRead: { type: Boolean, default: false },
+  // Starred by you. Mirrored to Gmail's star (\\Flagged) both ways — see lib/mailbox/gmailStar.js.
+  important:   { type: Boolean, default: false },
+  importantAt: { type: Date, default: null },
+  // True while your last star/unstar here has not reached Gmail yet (IMAP was down). The
+  // mailbox scan retries the push instead of overwriting your choice with Gmail's old state.
+  importantGmailPending: { type: Boolean, default: false },
+  // True when the star is known to be on this conversation in Gmail too. Only those can be
+  // "unstarred in Gmail", so a star on mail Gmail doesn't hold is never cleared by the scan.
+  importantInGmail: { type: Boolean, default: false },
   replyCategory: { type: String, enum: ['reviewing', 'stay-in-touch', 'no', 'resume-requested', 'needs-attention', 'other'], default: null },
   replyCategoryReasoning: { type: String, default: null },
   replyCategorizedAt: { type: Date, default: null },

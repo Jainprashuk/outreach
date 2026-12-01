@@ -753,6 +753,7 @@ const buildSnippet = (text) => {
 };
 
 // Strips angle brackets from a raw Message-ID header value.
+const { syncStars } = require('./lib/mailbox/gmailStar');
 const cleanMsgId = (id) => (id || '').replace(/^<|>$/g, '') || null;
 
 // Has this exact message already been captured in the contact's thread? Lean
@@ -1167,6 +1168,15 @@ async function runMailboxCheck(userId, sender, { sentLookbackDays = null, phase 
         }
       }
       if (doSent) await scanSentMailbox(specialFolder(boxes, '\\Sent', '[Gmail]/Sent Mail'));
+      // Gmail stars ↔ Mailbox "important". Best-effort: a failure here must not fail the scan.
+      if (doInbox) {
+        try {
+          const stars = await syncStars(client, boxes, userId);
+          if (stars.starred || stars.unstarred || stars.retried) console.log(`[mailbox] stars for user ${userId}:`, stars);
+        } catch (err) {
+          console.error(`[mailbox] star sync failed for user ${userId}: ${err.message}`);
+        }
+      }
     } catch (err) {
       throw new Error(`IMAP check failed: ${err.message}`);
     } finally {

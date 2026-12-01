@@ -117,6 +117,7 @@ export default function Mailbox() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [importantOnly, setImportantOnly] = useState(false);
 
   const [listOpen, setListOpen] = useState(() => loadFlag('mbx.list', true));
   const [ctxOpen, setCtxOpen] = useState(() => loadFlag('mbx.ctx', false));
@@ -242,8 +243,9 @@ export default function Mailbox() {
       list = list.filter(c => c.replyClassifierOk && c.replyCategory === categoryFilter);
     }
     if (unreadOnly) list = list.filter(c => !c.replyRead);
+    if (importantOnly) list = list.filter(c => c.important);
     return list;
-  }, [searched, categoryFilter, unreadOnly]);
+  }, [searched, categoryFilter, unreadOnly, importantOnly]);
 
   const shownIds = useMemo(() => shown.map(c => c.id), [shown]);
 
@@ -296,6 +298,26 @@ export default function Mailbox() {
 
   const snoozeTo = (ids: string[], until: Date) => act(ids, 'snooze', until);
 
+  // Star/unstar. Shown at once; the server then mirrors it to Gmail's star, which can take
+  // a few seconds over IMAP.
+  const toggleImportant = async (c: Contact) => {
+    const on = !c.important;
+    app.replaceContact({ ...c, important: on });
+    try {
+      const updated = await app.updateContact(c.id, { important: on });
+      const what = on ? 'Marked important' : 'Removed from important';
+      const gmail = updated.gmailStar === 'ok' ? ''
+        : updated.gmailStar === 'not-found' ? ' (not found in Gmail)'
+        : updated.gmailStar === 'skipped' ? ' (Gmail not connected)'
+        : updated.gmailStar === 'failed' ? ' (Gmail will catch up on the next mailbox check)'
+        : '';
+      toast(what + gmail, 'success');
+    } catch (err: any) {
+      app.replaceContact(c);
+      toast('Could not change the star: ' + err.message, 'error');
+    }
+  };
+
   const setCategory = async (c: Contact, category: ReplyCategory) => {
     try {
       await app.updateContact(c.id, { replyCategory: category });
@@ -323,6 +345,9 @@ export default function Mailbox() {
     } else if (k === 'e' && selected && selectedItem && selectedItem.bucket !== 'done' && !busyAction) {
       e.preventDefault();
       act([selected.id], 'done');
+    } else if (k === 's' && selected) {
+      e.preventDefault();
+      toggleImportant(selected);
     } else if (k === 'h' && selectedItem) {
       e.preventDefault();
       setSnoozeOpen(o => !o);
@@ -431,8 +456,12 @@ export default function Mailbox() {
               <input type="checkbox" checked={unreadOnly} onChange={e => setUnreadOnly(e.target.checked)} />
               Unread only
             </label>
-            {(search || categoryFilter || unreadOnly) && (
-              <button className="btn btn-sm" type="button" onClick={() => { setSearch(''); setCategoryFilter(''); setUnreadOnly(false); }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text2)' }}>
+              <input type="checkbox" checked={importantOnly} onChange={e => setImportantOnly(e.target.checked)} />
+              Important only
+            </label>
+            {(search || categoryFilter || unreadOnly || importantOnly) && (
+              <button className="btn btn-sm" type="button" onClick={() => { setSearch(''); setCategoryFilter(''); setUnreadOnly(false); setImportantOnly(false); }}>
                 Clear filters
               </button>
             )}
@@ -486,7 +515,16 @@ export default function Mailbox() {
                           {!contact.replyRead && contact.repliedAt && <span className="mailbox-row-unread" aria-label="Unread" />}
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{contact.name}</span>
                         </span>
-                        <span className="mailbox-row-time">{fmtDateTime(last?.at || lastActivityAt(contact))}</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                          <button type="button" className={`mailbox-row-star${contact.important ? ' is-on' : ''}`}
+                            aria-label={contact.important ? 'Remove from important' : 'Mark important'}
+                            aria-pressed={!!contact.important}
+                            title={contact.important ? 'Important (starred in Gmail too)' : 'Mark important'}
+                            onClick={e => { e.stopPropagation(); toggleImportant(contact); }}>
+                            <i className={`ti ${contact.important ? 'ti-star-filled' : 'ti-star'}`} />
+                          </button>
+                          <span className="mailbox-row-time">{fmtDateTime(last?.at || lastActivityAt(contact))}</span>
+                        </span>
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text3)' }}>{contact.company}</div>
                       <div className="mailbox-row-preview">{last?.text || contact.replySnippet || '(no content)'}</div>
@@ -504,7 +542,7 @@ export default function Mailbox() {
             </div>
             <div className="mbx-keys">
               <span><kbd>J</kbd>/<kbd>K</kbd> move</span><span><kbd>X</kbd> select</span>
-              <span><kbd>E</kbd> done</span><span><kbd>H</kbd> snooze</span><span><kbd>[</kbd><kbd>]</kbd> panels</span>
+              <span><kbd>E</kbd> done</span><span><kbd>H</kbd> snooze</span><span><kbd>S</kbd> star</span><span><kbd>[</kbd><kbd>]</kbd> panels</span>
             </div>
             </div>
           </div>
@@ -525,6 +563,12 @@ export default function Mailbox() {
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <ClassifierStatus contact={selected} />
+                    <button type="button" className={`btn btn-sm mailbox-star-btn${selected.important ? ' is-on' : ''}`}
+                      aria-pressed={!!selected.important} onClick={() => toggleImportant(selected)}
+                      title="Important conversations are starred in Gmail too (S)">
+                      <i className={`ti ${selected.important ? 'ti-star-filled' : 'ti-star'}`} />
+                      {selected.important ? ' Important' : ' Mark important'}
+                    </button>
                     <a className="btn btn-sm" href={gmailUrl(selected, app.sender.email)} target="_blank" rel="noreferrer"
                       title="Opens this conversation in Gmail, signed in as the account you send from">
                       <i className="ti ti-brand-gmail" /> Open in Gmail

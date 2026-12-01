@@ -76,6 +76,11 @@ export interface Contact {
   repliedAt: string | null;
   replySnippet: string | null;
   replyRead: boolean;
+  /** Starred as important; mirrored to Gmail's star both ways. */
+  important?: boolean;
+  importantAt?: string | null;
+  /** Only on the PATCH response that changed `important`: what happened in Gmail. */
+  gmailStar?: 'ok' | 'not-found' | 'skipped' | 'failed';
   replyCategory: ReplyCategory | null;
   replyCategoryReasoning: string | null;
   replyCategorizedAt: string | null;
