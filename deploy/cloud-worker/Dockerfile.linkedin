@@ -1,0 +1,19 @@
+# The LinkedIn worker's image: the cloud-worker image plus Python for `jl`.
+#
+# Built by `cw` right after outreach-cw, with no build context (nothing is
+# copied in), so it needs no .dockerignore:
+#   docker build -t outreach-cw-li - < deploy/cloud-worker/Dockerfile.linkedin
+#
+# The scraper repo (linkdin-scrap) is NOT baked in. It is cloned onto the user's
+# volume by `cw li setup` (/srv/cw/li/linkdin-post → /home/worker/linkdin-post)
+# with its venv beside it, so `cw li pull` updates it without a rebuild and the
+# lead store survives every rebuild. Debian bookworm's Python is 3.11, which is
+# what pyproject.toml asks for. No Playwright browsers: jl only attaches to the
+# container's Chrome over CDP.
+FROM outreach-cw:latest
+
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv git \
+ && rm -rf /var/lib/apt/lists/*
+USER worker

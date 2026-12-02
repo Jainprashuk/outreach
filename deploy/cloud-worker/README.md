@@ -1,8 +1,10 @@
 # Cloud workers
 
 Runs the Naukri, Instahyre and Hirist workers on a cloud VM instead of each
-person's computer, one isolated container per user. LinkedIn is not included; its
-worker stays on the Mac (`worker/README.md` explains why).
+person's computer, one isolated container per user. LinkedIn runs only for the
+owner, in a separate container (`cw-li`) whose Chrome goes out through a Tailscale
+exit node on their phone, never the VM's own IP (RUNBOOK → **LinkedIn worker**;
+`worker/README.md` explains why the IP matters).
 
 ```
 VM (Oracle A1.Flex, Ubuntu 24.04 arm64)

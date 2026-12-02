@@ -18,6 +18,9 @@
 #   sudo cw logs-ui on|off             live logs of every container in the browser at
 #                                      https://logs.<zone>, behind Cloudflare Access
 #   sudo cw perf-ui on|off             latency dashboard at https://logs.<zone>/perf (needs logs-ui)
+#   sudo cw li setup|tailscale|egress|pull
+#                                      the LinkedIn worker (cw-li): Chrome out through the
+#                                      phone via Tailscale — see RUNBOOK → LinkedIn worker
 #
 # Each user gets:
 #   container cw-<user>   Xvfb + real Chrome + noVNC + one worker per platform
@@ -48,6 +51,22 @@ IMAGE=outreach-cw:latest
 TUNNEL_NAME=outreach-cw
 FIRST_PORT=6001
 DEFAULT_PLATFORMS="naukri instahyre hirist"
+
+# ── the LinkedIn worker (cw-li) ── RUNBOOK → "LinkedIn worker (VM, via the phone)"
+# A user whose platforms are exactly "linkedin" runs on LI_IMAGE, on network
+# LI_NET, and their Chrome goes out through TS_NAME — a Tailscale container in
+# userspace mode whose exit node is the owner's Android phone. Its SOCKS port
+# lives on LI_NET only: never published on the host, unreachable from cw-prashuk.
+LI_USER=li
+LI_IMAGE=outreach-cw-li:latest
+LI_NET=cw-li
+TS_NAME=cw-tailscale
+TS_IMAGE=tailscale/tailscale:v1.84.3
+TS_ENV="$STATE/tailscale.env"      # TS_AUTHKEY=tskey-auth-…  TS_EXIT_NODE=<phone's 100.x.y.z>
+TS_STATE="$STATE/tailscale"
+TS_SOCKS="$TS_NAME:1055"
+JL_REPO_URL=https://github.com/Jainprashuk/linkdin-scrap.git
+has_linkedin() { [[ " $1 " == *" linkedin "* ]]; }
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m! %s\033[0m\n' "$*" >&2; }
@@ -98,18 +117,23 @@ push_ingress() {
 }
 
 run_container() {  # run_container <user> <port>
-  local u="$1" port="$2"
+  local u="$1" port="$2" img="$IMAGE" net=()
+  if has_linkedin "$(sed -n 's/^PLATFORMS=//p' "$STATE/$u.env" 2>/dev/null)"; then
+    docker inspect "$TS_NAME" >/dev/null 2>&1 || die "cw-$u runs LinkedIn but $TS_NAME is missing. Run 'sudo cw li setup' first."
+    img="$LI_IMAGE"; net=(--network "$LI_NET")
+  fi
   docker rm -f "cw-$u" >/dev/null 2>&1 || true
   docker run -d --name "cw-$u" --hostname "cw-$u" \
     --restart unless-stopped \
     --memory 3072m --memory-swap 3584m --cpus 1 --pids-limit 1024 \
     --shm-size 1g \
     --security-opt "seccomp=$REPO/deploy/cloud-worker/chrome-seccomp.json" \
+    ${net[@]+"${net[@]}"} \
     -p "127.0.0.1:$port:6080" \
     -v "$STATE/$u:/home/worker" \
     --env-file "$STATE/$u.env" \
     --log-opt max-size=5m --log-opt max-file=2 \
-    "$IMAGE" >/dev/null
+    "$img" >/dev/null
 }
 
 # A user's platforms: the running env file wins over users.json, because it is
@@ -129,6 +153,19 @@ platforms_of() {  # platforms_of <user>
 write_env() {  # write_env <user> <token> <platforms>
   umask 077
   printf 'WORKER_SECRET=%s\nOUTREACH_URL=%s\nPLATFORMS=%s\n' "$2" "$OUTREACH_URL" "$3" > "$STATE/$1.env"
+  # The LinkedIn worker: Chrome through the phone (chrome.sh), the egress
+  # check before every run (scrape-worker.js), jl's state on the volume rather
+  # than in the checkout, and the supervisord stand-in for chrome-debug.sh —
+  # the repo's own one is the Mac's and would start an unproxied Chrome.
+  if has_linkedin "$3"; then
+    printf '%s\n' \
+      "JL_REPO=/home/worker/linkdin-post" \
+      "JL_STORE=/home/worker/jl-data/leads.json" \
+      "JL_RUNS_DIR=/home/worker/jl-data/runs" \
+      "CHROME_DEBUG=/opt/jl/chrome-debug.sh" \
+      "CHROME_PROXY=socks5://$TS_SOCKS" \
+      "EGRESS_PROXY=$TS_SOCKS" >> "$STATE/$1.env"
+  fi
   chmod 600 "$STATE/$1.env"
 }
 
@@ -156,6 +193,12 @@ user_json() { jq -c --arg u "$1" '.users[] | select(.user == $u)' "$USERS"; }
 build_image() {
   say "Building the worker image (first time takes a few minutes)…"
   DOCKER_BUILDKIT=1 docker build -f "$REPO/deploy/cloud-worker/Dockerfile" -t "$IMAGE" "$REPO"
+  # The LinkedIn image sits on top, so it is rebuilt whenever its base is.
+  if docker image inspect "$LI_IMAGE" >/dev/null 2>&1; then build_li_image; fi
+}
+build_li_image() {
+  say "Building the LinkedIn worker image"
+  DOCKER_BUILDKIT=1 docker build -t "$LI_IMAGE" - < "$REPO/deploy/cloud-worker/Dockerfile.linkedin"
 }
 
 # ── commands ────────────────────────────────────────────────────────────────
@@ -263,6 +306,16 @@ cmd_add() {
   host="$(host_of "$u")"
   token="$(ask_token "$u")"
   read -r -p "Platforms [$DEFAULT_PLATFORMS]: " platforms; platforms="${platforms:-$DEFAULT_PLATFORMS}"
+  # LinkedIn gets a container of its own: everything its Chrome loads goes out
+  # through the phone, which the other platforms must not.
+  local session=720h
+  if has_linkedin "$platforms"; then
+    [ "$(xargs <<<"$platforms")" = linkedin ] || die "linkedin must be the only platform in its container (got: $platforms)."
+    docker inspect "$TS_NAME" >/dev/null 2>&1 && docker image inspect "$LI_IMAGE" >/dev/null 2>&1 \
+      && [ -x "$STATE/$u/linkdin-post/.venv/bin/jl" ] \
+      || die "Run 'sudo cw li setup' first (it prepares $STATE/$LI_USER; add the user as '$LI_USER')."
+    session=24h   # this screen is a logged-in LinkedIn: shorter Access sessions
+  fi
 
   say "Container cw-$u on 127.0.0.1:$port"
   mkdir -p "$STATE/$u"; chown 1000:1000 "$STATE/$u"; chmod 700 "$STATE/$u"
@@ -285,7 +338,7 @@ cmd_add() {
   if [ "$allow_admin" = 1 ] && [ "$ADMIN_EMAIL" != "$email" ]; then admin_rule=" and $ADMIN_EMAIL"; fi
   say "Access rule: only $email$admin_rule"
   app_id="$(cf POST "/accounts/$CF_ACCOUNT_ID/access/apps" \
-    "{\"name\":\"Cloud browser — $u\",\"domain\":\"$host\",\"type\":\"self_hosted\",\"session_duration\":\"720h\",\"app_launcher_visible\":false}" | jq -r '.id')"
+    "{\"name\":\"Cloud browser — $u\",\"domain\":\"$host\",\"type\":\"self_hosted\",\"session_duration\":\"$session\",\"app_launcher_visible\":false}" | jq -r '.id')"
   if [ $allow_admin = 1 ] && [ "$ADMIN_EMAIL" != "$email" ]; then
     include="[{\"email\":{\"email\":\"$email\"}},{\"email\":{\"email\":\"$ADMIN_EMAIL\"}}]"
   else
@@ -412,6 +465,121 @@ cmd_update() {
   done
   docker image prune -f >/dev/null
   say "Updated."
+}
+
+# ── the LinkedIn worker's plumbing ──────────────────────────────────────────
+# Everything cw-li needs before `sudo cw add li`: its image, its network, the
+# Tailscale container that routes its Chrome through the phone, and the scraper
+# repo + venv on its volume. Idempotent; rerun any time.
+
+li_load_ts() {
+  [ -f "$TS_ENV" ] || die "Missing $TS_ENV. Create it (mode 600) with two lines:
+  TS_AUTHKEY=tskey-auth-…      (Tailscale admin → Settings → Keys; tagged tag:li-vm, reusable)
+  TS_EXIT_NODE=100.x.y.z       (the phone's Tailscale IP, shown in its Tailscale app)"
+  chown root:root "$TS_ENV"; chmod 600 "$TS_ENV"
+  TS_EXIT_NODE="$(sed -n 's/^TS_EXIT_NODE=//p' "$TS_ENV")"
+  grep -q '^TS_AUTHKEY=tskey-' "$TS_ENV" || die "$TS_ENV has no TS_AUTHKEY=tskey-… line."
+  [ -n "$TS_EXIT_NODE" ] || die "$TS_ENV has no TS_EXIT_NODE= line."
+}
+
+# Userspace mode: no TUN device, no NET_ADMIN, no host routes touched — the
+# exit node applies only to what goes through its SOCKS port, i.e. cw-li's
+# Chrome. Nothing else on this VM changes how it reaches the internet.
+li_run_ts() {
+  docker network inspect "$LI_NET" >/dev/null 2>&1 || docker network create "$LI_NET" >/dev/null
+  mkdir -p "$TS_STATE"; chmod 700 "$TS_STATE"
+  docker rm -f "$TS_NAME" >/dev/null 2>&1 || true
+  docker run -d --name "$TS_NAME" --hostname outreach-cw-li \
+    --restart unless-stopped --network "$LI_NET" \
+    --memory 128m --memory-swap 128m --cpus 0.25 \
+    -v "$TS_STATE:/var/lib/tailscale" \
+    --env-file "$TS_ENV" \
+    -e TS_STATE_DIR=/var/lib/tailscale -e TS_USERSPACE=true -e TS_SOCKS5_SERVER=:1055 \
+    -e TS_EXTRA_ARGS="--exit-node=$TS_EXIT_NODE --exit-node-allow-lan-access=false" \
+    --log-opt max-size=5m --log-opt max-file=2 \
+    "$TS_IMAGE" >/dev/null
+}
+
+# The IP LinkedIn would see, asked through the same proxy Chrome uses.
+li_proxy_ip() {
+  docker run --rm --network "$LI_NET" --entrypoint curl "$LI_IMAGE" \
+    -sS -m 15 --socks5-hostname "$TS_SOCKS" https://api.ipify.org 2>&1 || true
+}
+
+li_egress() {
+  local direct via
+  direct="$(curl -sS -m 10 https://api.ipify.org 2>/dev/null || echo '?')"
+  via="$(li_proxy_ip)"
+  echo "this VM          : $direct"
+  echo "through the phone: $via"
+  if [[ "$via" =~ ^[0-9a-f.:]+$ ]] && [ "$via" != "$direct" ]; then
+    say "OK — LinkedIn sees $via, not this VM."
+  else
+    warn "Not routed through the phone. Check: Tailscale on and 'Run as exit node' enabled on the phone; 'docker logs $TS_NAME'; 'docker exec $TS_NAME tailscale status'."
+    return 1
+  fi
+}
+
+# Runs as uid 1000 inside the LinkedIn image, so the checkout and venv have
+# the paths and owner the container sees.
+li_in_volume() {  # li_in_volume <bash script>
+  docker run --rm --user 1000:1000 -v "$STATE/$LI_USER:/home/worker" \
+    --entrypoint bash "$LI_IMAGE" -c "$1"
+}
+
+li_deps() {
+  li_in_volume 'set -e; cd ~/linkdin-post
+    [ -x .venv/bin/python ] || python3 -m venv .venv
+    .venv/bin/pip install -q --upgrade pip
+    .venv/bin/pip install -q -e ".[scroll]"
+    mkdir -p ~/jl-data/runs
+    .venv/bin/jl --help >/dev/null'
+}
+
+cmd_li() {
+  local sub="${1:-}"; shift || true
+  case "$sub" in
+    setup)
+      need_root li; need_setup; li_load_ts
+      say "1/5  Images"
+      docker image inspect "$IMAGE" >/dev/null 2>&1 || build_image
+      build_li_image
+      say "2/5  Network $LI_NET + $TS_NAME (exit node $TS_EXIT_NODE)"
+      li_run_ts
+      say "3/5  Scraper repo on the $LI_USER volume"
+      mkdir -p "$STATE/$LI_USER"; chown 1000:1000 "$STATE/$LI_USER"; chmod 700 "$STATE/$LI_USER"
+      if [ ! -d "$STATE/$LI_USER/linkdin-post/.git" ]; then
+        li_in_volume "git clone -q '$JL_REPO_URL' ~/linkdin-post"
+      fi
+      say "4/5  Python venv for jl"
+      li_deps
+      say "5/5  Egress check (waits up to a minute for Tailscale)"
+      local i
+      for i in $(seq 1 12); do li_egress >/dev/null 2>&1 && break; sleep 5; done
+      li_egress || die "Fix the phone route, then: sudo cw li egress"
+      echo
+      say "Ready. Next:"
+      echo "  1. Copy your lead history from the Mac (so old leads aren't re-reported):"
+      echo "       scp ~/Desktop/linkdin-post/data/leads.json cw:/tmp/leads.json"
+      echo "       ssh -t cw 'sudo install -o 1000 -g 1000 -m 600 /tmp/leads.json $STATE/$LI_USER/jl-data/leads.json && rm /tmp/leads.json'"
+      echo "  2. sudo cw add $LI_USER 29jainprashuk@gmail.com   → platforms: linkedin, token: the Mac scrape-worker's WORKER_SECRET"
+      echo "  3. Log into LinkedIn at https://screen-$LI_USER.<zone>, then stop the Mac worker." ;;
+    tailscale)
+      # After editing $TS_ENV (new key, phone replaced): recreate the container.
+      need_root li; need_setup; li_load_ts
+      li_run_ts; say "$TS_NAME recreated (exit node $TS_EXIT_NODE)."
+      sleep 10; li_egress ;;
+    egress)
+      need_root li; li_egress ;;
+    pull)
+      # New selectors/queries in linkdin-scrap: takes effect on the next run,
+      # since every run spawns a fresh `jl`. No restart needed.
+      need_root li
+      li_in_volume 'cd ~/linkdin-post && git pull --ff-only'
+      li_deps
+      say "Scraper updated; the next LinkedIn run uses it." ;;
+    *) die "Usage: sudo cw li setup|tailscale|egress|pull" ;;
+  esac
 }
 
 # ── the portal (server.js) ──────────────────────────────────────────────────
@@ -674,7 +842,7 @@ set -- $(for a in "$@"; do [ "$a" = "--now" ] || printf '%s ' "$a"; done)
 # Everything here reads root-only state (/srv/cw, the Docker socket), so the
 # read-only commands re-run themselves under sudo instead of failing.
 case "${1:-}" in
-  list|stats|logs|web|site) [ "$(id -u)" -eq 0 ] || exec sudo "$SELF" "$@" ;;
+  list|stats|logs|web|site|li) [ "$(id -u)" -eq 0 ] || exec sudo "$SELF" "$@" ;;
 esac
 
 case "${1:-}" in
@@ -691,5 +859,6 @@ case "${1:-}" in
   logs-ui)    shift; cmd_logs_ui "$@" ;;
   perf-ui)    shift; cmd_perf_ui "$@" ;;
   site)       shift; cmd_site "$@" ;;
-  *) sed -n '2,19p' "$SELF" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  li)         shift; cmd_li "$@" ;;
+  *) sed -n '2,23p' "$SELF" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

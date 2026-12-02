@@ -15,6 +15,24 @@ a real fingerprint, `navigator.webdriver === false`, randomised scroll delays an
 zero clicks is why the LinkedIn account has not been restricted. Moving the
 harvest to a datacenter IP with a lifted `li_at` cookie would trade that away.
 
+## Where it runs now: the VM, through the phone
+
+The owner's worker runs in the cloud-worker container `cw-li` (see
+`deploy/cloud-worker/RUNBOOK.md` → **LinkedIn worker**). It keeps every property
+above — a real Chrome on a virtual display, its own profile logged in by hand
+through the screen link, no automation flags — and fixes the IP: that Chrome's
+traffic goes out through a Tailscale exit node on the owner's Android phone, so
+LinkedIn sees a mobile/home IP, never the datacenter. The cookie is not lifted
+from the Mac; the login happens in that browser, through the phone.
+
+Set in that container only (all unset on a Mac, where nothing changes):
+
+| Env | Effect |
+|---|---|
+| `EGRESS_PROXY` | Before every run, ask an IP echo service through this SOCKS proxy. Unreachable, or equal to this machine's own IP (or `EGRESS_FORBIDDEN_IP`) → run **failed**, LinkedIn not contacted. |
+| `CHROME_DEBUG` | Script to run when Chrome is down (the container's supervisord stand-in, not the repo's Mac `chrome-debug.sh`, which would start an unproxied Chrome). |
+| `JL_STORE`, `JL_RUNS_DIR` | Passed to `jl harvest` as `--store` / `--runs-dir`, so the lead store lives on the volume, not in the git checkout. |
+
 ## Setup
 
 1. Register this machine against your account and put the token it returns in

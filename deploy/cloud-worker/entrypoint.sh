@@ -65,10 +65,19 @@ EOF
   program watchdog 55 "bash -c 'sleep 30; exec node /opt/jl/watchdog.js'"
   for p in $PLATFORMS; do
     case "$p" in
-      naukri|instahyre|hirist|cutshort|wellfound) ;;
-      *) echo "Skipping unknown platform \"$p\" in PLATFORMS" >&2; continue ;;
+      naukri|instahyre|hirist|cutshort|wellfound)
+        program "worker-$p" 60 "bash -c 'sleep 8; exec env PLATFORM=$p node /app/worker/platform-worker.js'" ;;
+      # LinkedIn is the scrape worker (jl harvest), and only ever runs in its own
+      # container (cw-li) whose Chrome goes out through the phone. Refuse it
+      # anywhere Chrome is not proxied.
+      linkedin)
+        if [ -z "${CHROME_PROXY:-}" ] || [ -z "${EGRESS_PROXY:-}" ]; then
+          echo "Refusing platform linkedin: CHROME_PROXY/EGRESS_PROXY not set (see RUNBOOK → LinkedIn worker)" >&2
+          continue
+        fi
+        program "worker-linkedin" 60 "bash -c 'sleep 8; exec node /app/worker/scrape-worker.js'" ;;
+      *) echo "Skipping unknown platform \"$p\" in PLATFORMS" >&2 ;;
     esac
-    program "worker-$p" 60 "bash -c 'sleep 8; exec env PLATFORM=$p node /app/worker/platform-worker.js'"
   done
 } > "$CONF"
 

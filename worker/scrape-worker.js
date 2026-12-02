@@ -36,6 +36,20 @@ const CFG = {
   jlRepo:        process.env.JL_REPO || path.join(os.homedir(), 'Desktop', 'linkdin-post'),
   pollMs:        Number(process.env.POLL_MS) || 20000,
   cdpPort:       Number(process.env.CDP_PORT) || 9222,
+  // The cloud worker (cw-li) sets these; on the Mac they are all unset.
+  //   CHROME_DEBUG  what to run when Chrome is down. In the container that is
+  //                 the supervisord stand-in, never the repo's Mac script, which
+  //                 would start a second Chrome without the proxy.
+  //   JL_STORE / JL_RUNS_DIR  keep jl's state on the volume, outside the
+  //                 checkout, so `git pull` on the scraper repo never conflicts.
+  //   EGRESS_PROXY  host:port of the SOCKS proxy Chrome uses (the phone exit
+  //                 node). Set ⇒ every run first proves traffic leaves through
+  //                 it and not through this machine's own IP.
+  chromeDebug:   process.env.CHROME_DEBUG || '',
+  jlStore:       process.env.JL_STORE || '',
+  jlRunsDir:     process.env.JL_RUNS_DIR || '',
+  egressProxy:   process.env.EGRESS_PROXY || '',
+  egressForbidden: (process.env.EGRESS_FORBIDDEN_IP || '').trim(),
 };
 
 const LOCK_FILE = path.join(os.homedir(), '.job-leads', 'worker.lock');
@@ -181,6 +195,38 @@ async function linkedinLoggedIn() {
   catch (_) { return false; }
 }
 
+// Which IP LinkedIn will see. Chrome is started with --proxy-server pointing at
+// EGRESS_PROXY (a Tailscale container whose exit node is the owner's phone), so
+// asking an echo service through the same proxy answers it. The run is refused
+// when that fails (phone offline, Tailscale killed on the phone) or when the
+// answer is this machine's own IP (exit node not applied) — a datacenter IP on
+// the LinkedIn account is exactly what this setup exists to avoid.
+const IP_ECHO = 'https://api.ipify.org';
+const IP_RE = /^[0-9a-f.:]{3,45}$/i;
+
+async function checkEgress() {
+  const viaProxy = await run('curl', ['-sS', '-m', '15', '--socks5-hostname', CFG.egressProxy, IP_ECHO], { timeout: 20000 });
+  const ip = viaProxy.stdout.trim();
+  if (!viaProxy.ok || !IP_RE.test(ip)) {
+    return { ok: false, error: 'Phone exit node unreachable (is Tailscale on and the phone online?). Run skipped — LinkedIn was not contacted.' };
+  }
+
+  const forbidden = new Set();
+  if (CFG.egressForbidden) forbidden.add(CFG.egressForbidden);
+  try {
+    const res = await fetch(IP_ECHO, { signal: AbortSignal.timeout(10000) });
+    const direct = (await res.text()).trim();
+    if (res.ok && IP_RE.test(direct)) forbidden.add(direct);
+  } catch (_) { /* fall back to EGRESS_FORBIDDEN_IP alone */ }
+  if (!forbidden.size) {
+    return { ok: false, error: "Could not learn this machine's own IP, so the phone route can't be verified. Run skipped — LinkedIn was not contacted." };
+  }
+  if (forbidden.has(ip)) {
+    return { ok: false, error: `Traffic would leave from this server's own IP (${ip}), not the phone — the exit node is not applied. Run skipped — LinkedIn was not contacted.` };
+  }
+  return { ok: true, ip };
+}
+
 function defaultQueries() {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(CFG.jlRepo, 'config.json'), 'utf8'));
@@ -202,10 +248,13 @@ function runHarvest(queries, briefPath, onProgress) {
     const args = ['harvest'];
     for (const q of queries) args.push('-q', q);
     // --brief to a per-run temp file so nothing ever reads a half-written one.
-    // Deliberately NOT passing --store/--runs-dir: the run must write the
-    // repo's default data/leads.json, because that store is what makes the
-    // new-vs-seen distinction work across runs.
+    // --store/--runs-dir only when JL_STORE/JL_RUNS_DIR are set (the cloud
+    // worker): the store must be the same file every run, because it is what
+    // makes the new-vs-seen distinction work. On the Mac that is the repo's
+    // default data/leads.json, so nothing is passed.
     args.push('--brief', briefPath);
+    if (CFG.jlStore) args.push('--store', CFG.jlStore);
+    if (CFG.jlRunsDir) args.push('--runs-dir', CFG.jlRunsDir);
 
     log(`harvest: ${queries.length} queries`);
     // `detached` puts the awake wrapper (caffeinate on macOS, systemd-inhibit
@@ -307,12 +356,23 @@ async function executeRun(runDoc) {
     // Chrome down? Launch it. chrome-debug.sh is idempotent and exits 0 if the
     // port is already open.
     if (!await chromeUp()) {
-      log('Chrome is not listening — running chrome-debug.sh');
-      await run('bash', [path.join(CFG.jlRepo, 'chrome-debug.sh')], { cwd: CFG.jlRepo, timeout: 60000 });
+      const script = CFG.chromeDebug || path.join(CFG.jlRepo, 'chrome-debug.sh');
+      log(`Chrome is not listening — running ${script}`);
+      await run('bash', [script], { cwd: CFG.jlRepo, timeout: 60000 });
       await sleep(2000);
     }
     if (!await chromeUp()) {
       return finish('failed', { error: 'Could not open Chrome on the debug port. Run chrome-debug.sh by hand.' });
+    }
+    // Before LinkedIn sees anything: prove the browser's traffic leaves through
+    // the phone, not this VM's datacenter IP. Fails closed.
+    if (CFG.egressProxy) {
+      const egress = await checkEgress();
+      if (!egress.ok) {
+        log(`egress check failed: ${egress.error}`);
+        return finish('failed', { error: egress.error });
+      }
+      log(`egress ok: LinkedIn will see ${egress.ip}`);
     }
     // `jl harvest` attaches to every tab; a frozen one hangs it. Name them
     // now instead of failing in a way that looks like something else.

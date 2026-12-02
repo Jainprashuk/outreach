@@ -21,8 +21,9 @@ How it is built is in `README.md` next to this file.
 | Per-user data | `/srv/cw/<user>/` (Chrome profile, logs), `/srv/cw/<user>.env` (token) |
 | Admin tool | `cw` (`/usr/local/bin/cw` → `/opt/outreach/deploy/cloud-worker/cw`) |
 
-**On the Mac:** only the LinkedIn worker. Naukri, Instahyre and Hirist run on the VM
-and must never run on the Mac as well — the same token would claim the same runs twice.
+**On the Mac:** nothing. Naukri, Instahyre and Hirist run in `cw-prashuk`, LinkedIn in
+`cw-li` (through the phone — see **LinkedIn worker**). None of them may run on the Mac
+as well — the same token would claim the same runs twice.
 
 ### One-time Mac setup (optional, saves typing)
 
@@ -118,28 +119,100 @@ setup guide and run the worker there.
 
 ---
 
-## Your LinkedIn worker (Mac)
+## LinkedIn worker (VM, via the phone)
 
-Not on the VM, on purpose (`worker/README.md`). It needs the Mac awake, lid open,
-and the debug Chrome window open and not minimised.
+LinkedIn runs in its own container, `cw-li`, whose Chrome sends **all** its
+traffic through a Tailscale exit node on the owner's Android phone. LinkedIn sees
+the phone's mobile/home IP, never this VM's datacenter IP — which is the reason it
+used to run only on the Mac (`worker/README.md`). Same `scrape-worker.js`, same
+portal schedule, same harvest caps, same checkpoint → 7-day block.
+
+```
+cw-li:  Chrome --proxy-server=socks5://cw-tailscale:1055 ─┐   (portal API calls go direct)
+cw-tailscale (userspace, network cw-li only) ◄────────────┘
+   └─ exit node = phone ──► linkedin.com
+```
+
+Before every run the worker asks an IP echo service through that proxy. If the
+phone can't be reached, or the answer is this VM's own IP, the run ends
+**failed** and LinkedIn is not contacted. Chrome itself never falls back to a
+direct connection.
+
+### One-time setup
+
+1. **Phone (Android):** install Tailscale, log in, turn on **Run as exit node**,
+   and set Android battery for Tailscale to **Unrestricted** (or it is killed overnight).
+2. **Tailscale admin console:**
+   - Machines → the phone → Edit route settings → approve **Use as exit node**.
+   - Access controls: add `tag:li-vm` (owned by you), and limit it to using the
+     phone as exit node and nothing else, e.g.
+     ```json
+     "tagOwners": { "tag:li-vm": ["autogroup:admin"] },
+     "acls": [
+       { "action": "accept", "src": ["autogroup:member"], "dst": ["*:*"] },
+       { "action": "accept", "src": ["tag:li-vm"], "dst": ["autogroup:internet:*"] }
+     ]
+     ```
+     (`tag:li-vm` gets no rule to reach any device, so it cannot open ports on the phone.)
+   - Settings → Keys → **Generate auth key**: reusable, tags `tag:li-vm`.
+3. **VM:** write the key and the phone's Tailscale IP (shown in the phone app, `100.x.y.z`):
+   ```bash
+   ssh -t cw 'sudo install -m 600 /dev/null /srv/cw/tailscale.env && sudo nano /srv/cw/tailscale.env'
+   #   TS_AUTHKEY=tskey-auth-…
+   #   TS_EXIT_NODE=100.x.y.z
+   ssh -t cw 'sudo cw li setup'      # image, network, cw-tailscale, scraper repo + venv, egress check
+   ```
+   In the Tailscale admin console, **disable key expiry** on the new `outreach-cw-li` machine.
+4. **Lead history** (so old posts aren't reported as new):
+   ```bash
+   scp ~/Desktop/linkdin-post/data/leads.json cw:/tmp/leads.json
+   ssh -t cw 'sudo install -o 1000 -g 1000 -m 600 /tmp/leads.json /srv/cw/li/jl-data/leads.json && rm /tmp/leads.json'
+   ```
+5. **Container + screen:** `ssh -t cw 'sudo cw add li 29jainprashuk@gmail.com'`, platforms
+   `linkedin`, and paste your **existing** token (never issue a new one — see
+   "One token per account"): `ssh cw 'sudo grep ^WORKER_SECRET= /srv/cw/prashuk.env'`.
+   The screen link's Cloudflare login lasts 24 h (720 h for the others).
+6. **Log in:** open `https://screen-li.jainprashuk.in`, log into LinkedIn (this
+   login already goes out through the phone). Approve the "new sign-in" email if asked.
+7. **Stop the Mac worker** — two workers on one token would both take LinkedIn runs:
+   ```bash
+   launchctl bootout gui/$UID/com.prashuk.scrape-worker
+   sudo pmset repeat cancel        # the 09:25 wake is no longer needed
+   ```
+8. Queue a LinkedIn run from the portal and watch `ssh cw 'cw logs li linkedin'`:
+   `egress ok: LinkedIn will see <phone IP>` then the searches.
+
+### Day to day
+
+| What | Command |
+|---|---|
+| Which IP LinkedIn sees | `ssh cw 'cw li egress'` |
+| Worker log | `ssh cw 'cw logs li linkedin'` |
+| New selectors / queries pushed to linkdin-scrap | `ssh -t cw 'sudo cw li pull'` (next run uses them) |
+| Phone replaced / new auth key | edit `/srv/cw/tailscale.env`, then `ssh -t cw 'sudo cw li tailscale'` |
+| Tailscale status | `ssh cw 'sudo docker exec cw-tailscale tailscale status'` |
+
+jl's lead store and run files live in `/srv/cw/li/jl-data/`, outside the checkout,
+so `cw li pull` never conflicts with them.
+
+### Kill switch
+
+- From the phone, instantly: LinkedIn app → Settings → Sign in & security →
+  **Where you're signed in** → sign out the Linux/Chrome session.
+- On the VM: `ssh -t cw 'sudo cw rm li --purge'` (deletes the Chrome profile and its cookie),
+  and `ssh -t cw 'sudo docker rm -f cw-tailscale'`.
+
+### Back to the Mac (if ever)
+
+`sudo cw rm li` first, then on the Mac:
 
 ```bash
 cd ~/Desktop/outreach
 bash ~/Desktop/linkdin-post/chrome-debug.sh   # debug Chrome with your LinkedIn login
-npm run scrape-worker                          # LinkedIn only
+npm run scrape-worker                          # LinkedIn only; or: bash worker/install-worker.sh
 ```
 
-Start it at login instead (LinkedIn only — no argument):
-
-```bash
-cd ~/Desktop/outreach && bash worker/install-worker.sh
-# remove: launchctl bootout gui/$UID/com.prashuk.scrape-worker
-```
-
-Wake the Mac for the 09:30 schedule: `sudo pmset repeat wakeorpoweron MTWRFSU 09:25:00`.
-
-**Never** run `npm run workers` (it also starts Naukri, Instahyre and Hirist).
-Check nothing extra runs: `ps aux | grep -E "platform-worker|start-all" | grep -v grep` → empty.
+**Never** run `npm run workers` on the Mac (it also starts Naukri, Instahyre and Hirist).
 
 ---
 
@@ -345,7 +418,12 @@ curl -s -o /dev/null -w "%{http_code}\n" https://screen-prashuk.jainprashuk.in/
 | Worker says "Another … worker is already running" | Stale lock file | `sudo cw restart <user>` (the entrypoint clears locks) |
 | All of a user's workers "Offline", VM load very high, check-ins time out | Chrome out of memory and swapping | `cw logs <user> watchdog` — it restarts Chrome above 80% of the cap, between runs. If it can't (a run stuck holding Chrome), `sudo cw restart <user>` |
 | Chrome keeps restarting, log mentions "namespace" / "zygote" | Container started without the seccomp profile | Always start containers through `cw` (it passes `chrome-seccomp.json`) |
-| A run shows failed with no worker log line | Another machine with the same token claimed it | Make sure no Naukri/Instahyre/Hirist worker runs on any Mac |
+| A run shows failed with no worker log line | Another machine with the same token claimed it | Make sure no Naukri/Instahyre/Hirist worker runs on any Mac, and the Mac LinkedIn worker is stopped (`launchctl list \| grep scrape-worker` → empty) |
+| LinkedIn run failed: "Phone exit node unreachable" | Phone off/offline, or Android killed Tailscale | Open Tailscale on the phone, check **Run as exit node** is on and battery is Unrestricted; `cw li egress` |
+| LinkedIn run failed: "would leave from this server's own IP" | cw-tailscale is up but not using the exit node | `sudo docker logs cw-tailscale`; exit node approved in the admin console? right `TS_EXIT_NODE`? then `sudo cw li tailscale` |
+| LinkedIn run failed: "Not logged into LinkedIn" | Session expired / signed out | Log in again at `screen-li` |
+| LinkedIn run **blocked** 7 days | LinkedIn checkpoint/captcha (jl exit 2) | Intended. Don't work around it. Check the account in the phone app |
+| `cw-tailscale` logs "key expired" / machine missing | Auth key or node key expired | New auth key into `tailscale.env`, `sudo cw li tailscale`; disable key expiry on the machine |
 | `cw update` fails pulling | Deploy key / known_hosts | `ssh cw 'ssh -T git@github.com'` should greet you; key is `~/.ssh/github_outreach` (GitHub → repo → Settings → Deploy keys → `oracle-cw`) |
 | `ssh` times out | VM rebooting / stopped | Oracle console → instance state; **Start** if stopped |
 | `ssh` "Permission denied (publickey)" | Key not loaded | `ssh-add --apple-use-keychain ~/.ssh/oracle_cw` |
@@ -400,6 +478,8 @@ Everything else (runs, jobs, settings) is in the portal's database, not on the V
 | Portal (`outreach-web`) | capped at 1 GB RAM | no request or CPU quota (off Vercel since Nov 2026); latency at logs.jainprashuk.in/perf |
 | MongoDB Atlas free | 512 MB | worker check-ins are no longer logged |
 | Cloudflare Zero Trust | 50 users | 1 seat per person who opens a screen |
+| Tailscale Personal | 3 users / 100 devices | 2 devices (phone, `outreach-cw-li`); `cw-tailscale` capped at 128 MB |
+| Phone mobile data (LinkedIn runs) | your plan | ~50–100 MB per run (crosses the phone twice) ≈ 1.5–3 GB/month; 0 on home Wi-Fi |
 
 Watch: https://logs.jainprashuk.in/perf, Atlas → Metrics, `cw stats`, Oracle Cost Analysis.
 
@@ -410,3 +490,6 @@ Watch: https://logs.jainprashuk.in/perf, Atlas → Metrics, `cw stats`, Oracle C
 - Apply counts only on the site's own success answer; dry run never clicks submit.
 - Chrome's debug port (9222) never leaves its container; screens are reachable only through Cloudflare Access.
 - One token per account: issuing a new one stops every other worker using the old one.
+- LinkedIn only from `cw-li`, only through the phone: the entrypoint refuses `linkedin`
+  without the proxy, `cw add` refuses mixing it with other platforms, and every run
+  checks its egress IP first. Never give `cw-li` a direct route or publish port 1055.

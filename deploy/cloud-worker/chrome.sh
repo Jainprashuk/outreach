@@ -19,10 +19,22 @@ rm -f "$PROFILE"/Singleton{Lock,Cookie,Socket}
 # nobody is looking at (worker/chrome-health.js names that failure); they change
 # scheduling, not the fingerprint.
 #
+# CHROME_PROXY (set by cw only for the LinkedIn container, cw-li): every request
+# this browser makes goes through that SOCKS proxy — the Tailscale container,
+# whose exit node is the owner's phone — so LinkedIn sees a mobile/home IP and
+# never this VM's. With socks5 Chrome resolves hostnames through the proxy too,
+# and it never falls back to a direct connection: phone offline means pages fail
+# to load, not that they load from the datacenter IP. WebRTC is pinned to the
+# proxy as well, or it could reveal the VM's address over UDP.
+EXTRA=()
+if [ -n "${CHROME_PROXY:-}" ]; then
+  EXTRA+=(--proxy-server="$CHROME_PROXY" --force-webrtc-ip-handling-policy=disable_non_proxied_udp)
+fi
+
 # It opens one small local page, not the three job sites: those, left open all
 # day with nothing throttling them, grew past the container's memory cap
 # (watchdog.js has the story). The workers open the sites themselves per run.
-exec cw-browser \
+exec cw-browser ${EXTRA[@]+"${EXTRA[@]}"} \
   --remote-debugging-port="${CDP_PORT:-9222}" \
   --user-data-dir="$PROFILE" \
   --no-first-run \
