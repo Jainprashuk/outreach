@@ -103,11 +103,13 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
       {item('/analytics', 'ti-chart-histogram', 'Analytics', 'How your outreach is doing: the reply funnel, which templates and companies work, response speed — plus reports as a PDF or by email.')}
       {/* Your order (2026-11-28): Dashboard, Analytics, Mailbox, Jobs, Job
           Platforms, Discover, Leads, Contacts, Interviews; Campaigns after them,
-          Companies under Others. */}
+          Companies under Others. Recruiters (2026-12-03) sits before Discover,
+          the page it hands name-only people to. */}
       {item('/mailbox', 'ti-mail-opened', 'Mailbox', 'Replies to your emails. “Needs you” lists the ones waiting for your answer — reply right from here.',
         { badge: needsYou, badgeTitle: 'Replies waiting on you' })}
       {item('/jobs', 'ti-briefcase', 'Jobs', 'Every role from Naukri, Instahyre, Hirist, Cutshort and Wellfound in one pipeline — review, apply, follow up — with who you’ve emailed at each company and a one-click way to find people there.')}
       {item('/job-platforms', 'ti-briefcase-2', 'Job Platforms', 'Naukri, Instahyre, Hirist, Cutshort and Wellfound in one place: harvests jobs, applies to the ones you approve and tracks what recruiters do, using a worker on your computer for each platform.')}
+      {item('/recruiters', 'ti-user-star', 'Recruiters', 'The recruiters job platforms named for your jobs, one row per person. Move the ones with an email to outreach, or find the email for the rest.')}
       {item('/discover', 'ti-compass', 'Discover', 'Type a company: find people who work there and guess their work email. You choose who moves to outreach.')}
       {item('/leads', 'ti-target-arrow', 'Leads', 'Hiring posts collected from LinkedIn, with recruiters’ emails and apply links. Move the good ones to outreach.')}
       {item('/contacts', 'ti-users', 'Contacts', 'Everyone in your outreach. Search and filter by status, edit details, or pick people to email.')}

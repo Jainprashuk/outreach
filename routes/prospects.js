@@ -33,6 +33,7 @@ const { loadRenderContext, renderTemplate } = require('../lib/renderTemplate');
 const { requireOnboarded } = require('../lib/onboardingGuard');
 const { testStatus } = require('../lib/formatTest');
 const NaukriJob = require('../models/NaukriJob');
+const { recruitersToProspects, checkDomain, RecruiterProspectError } = require('../lib/recruiterProspects');
 
 const router = express.Router();
 
@@ -790,6 +791,9 @@ async function moveProspects(userId, ids, template) {
       emailPattern: d.emailPattern || null,
       linkedin: d.linkedin || null,
       ...(() => {
+        // A person added from a job's recruiters carries the job itself; one found
+        // by a search started from a job gets it through the search.
+        if (d.naukriJobId) return { jobTitle: d.jobTitle || '', naukriJobId: d.naukriJobId };
         const s = d.searchId && jobBySearch.get(String(d.searchId));
         return s ? { jobTitle: s.jobTitle || '', naukriJobId: s.naukriJobId } : {};
       })(),
@@ -875,50 +879,16 @@ router.post('/from-job', async (req, res) => {
   try {
     const b = req.body || {};
     if (!isId(b.jobId)) return res.status(400).json({ error: 'Bad jobId' });
-    const domain = ep.normalizeDomain(b.domain);
-    if (!domain || ep.isFreeMail(domain)) return res.status(400).json({ error: 'Need the company’s own domain' });
-    const block = await loadBlocklistSets(req.userId);
-    if (block.domains.has(domain)) return res.status(400).json({ error: `${domain} is on your blocklist` });
-    const job = await NaukriJob.findOne({ _id: b.jobId, userId: req.userId, deleted: { $ne: true } }, { company: 1, recruiters: 1 }).lean();
+    // Domain checks first, so a bad domain is a 400 whether or not the job exists.
+    await checkDomain(req.userId, b.domain);
+    const job = await NaukriJob.findOne({ _id: b.jobId, userId: req.userId, deleted: { $ne: true } }, { company: 1, title: 1, recruiters: 1 }).lean();
     if (!job) return res.status(404).json({ error: 'That job wasn’t found' });
-    const people = (job.recruiters || []).filter(r => !b.key || r.key === b.key);
-    if (!people.length) return res.status(404).json({ error: 'No recruiters were found on this job' });
-
-    const company = String(b.companyName || job.company || '').trim().slice(0, 120);
-    const { decision } = await finder.resolveDomain(req.userId, domain);
-    const SOURCES = Prospect.schema.path('emailSource').enumValues;
-    const added = [], existed = [], skipped = [];
-    for (const r of people) {
-      const name = r.name || '';
-      const key = name ? ep.nameKey(name) : `generic|${ep.localPartOf(r.email)}`;
-      if (!key) { skipped.push(r.key); continue; }
-      const dupe = await Prospect.findOne({ userId: req.userId, domain, nameKey: key, ...BASE_FILTER }).lean();
-      if (dupe) { existed.push(serialize(dupe)); continue; }
-
-      let email = null, pattern = null, confidence = null, source = null, note = '';
-      if (r.email) { email = r.email; confidence = ep.isRoleAddress(r.email) ? 'generic' : 'high'; source = 'manual'; }
-      else {
-        email = ep.generateEmail(name, decision.pattern, domain);
-        pattern = email ? decision.pattern : null;
-        confidence = email ? decision.confidence || 'low' : null;
-        source = email ? (SOURCES.includes(decision.source) ? decision.source : 'default') : null;
-        if (!email) note = 'Name is too short to build an address';
-      }
-      const existing = email ? await Contact.findOne({ userId: req.userId, email, deleted: { $ne: true } }, { _id: 1 })
-        .collation({ locale: 'en', strength: 2 }).lean() : null;
-      const doc = await Prospect.create({
-        userId: req.userId, domain, company,
-        name: name || `${ep.localPartOf(email)} (${company || domain})`,
-        title: r.title || (name ? 'Recruiter' : 'Recruiting mailbox'), nameKey: key,
-        linkedin: r.profileUrl || null, foundVia: ['job'], roleMatch: true,
-        knownEmail: r.email || null, knownEmailVia: r.email ? 'job' : null,
-        email, emailPattern: pattern, emailConfidence: confidence, emailSource: source, note,
-        status: email ? 'ready' : 'new', existingContactId: existing ? String(existing._id) : null,
-      });
-      added.push(serialize(doc.toObject()));
-    }
-    res.status(added.length ? 201 : 200).json({ added, existed, skipped });
-  } catch (err) { err500(res, err); }
+    const out = await recruitersToProspects(req.userId, { job, domain: b.domain, companyName: b.companyName, key: b.key });
+    res.status(out.added.length ? 201 : 200).json(out);
+  } catch (err) {
+    if (err instanceof RecruiterProspectError) return res.status(err.status).json({ error: err.message });
+    err500(res, err);
+  }
 });
 
 router.post('/add-generic', async (req, res) => {

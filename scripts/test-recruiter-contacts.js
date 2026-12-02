@@ -43,13 +43,16 @@ const userId = new mongoose.Types.ObjectId();
   const NaukriJob = require('../models/NaukriJob');
   const NaukriRun = require('../models/NaukriRun');
   const Prospect = require('../models/Prospect');
+  const Contact = require('../models/Contact');
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => { req.userId = userId; next(); });
   app.use('/api/p/:platform', require('../routes/naukri'));
   app.use('/api/prospects', require('../routes/prospects'));
+  app.use('/api/recruiters', require('../routes/recruiters'));
   const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
+  const get = (p) => fetch(base + p).then(async r => ({ status: r.status, ...(await r.json()) }));
   const post = (p, b) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ status: r.status, ...(await r.json()) }));
 
   try {
@@ -73,10 +76,50 @@ const userId = new mongoose.Types.ObjectId();
     const again = await post('/api/prospects/from-job', { jobId: String(job._id), domain: 'acmelabs-test.com' });
     ok('second call adds nobody', again.added.length === 0 && again.existed.length === 2, JSON.stringify(again));
     ok('free-mail domain refused', (await post('/api/prospects/from-job', { jobId: String(job._id), domain: 'gmail.com' })).status === 400);
+    ok('from-job ties the people to the job', rows.every(p => String(p.naukriJobId) === String(job._id) && p.jobTitle === 'Backend Engineer'));
+
+    // ── Recruiters tab
+    const job2 = await NaukriJob.create({ userId, platform: 'instahyre', sourceId: 'rc-2', sourceKey: 'instahyre:rc-2', title: 'React Developer',
+      company: 'Globex Test', postedAt: new Date(), experienceMin: 1, applyStatus: 'applied',
+      recruiters: [{ key: 'e:neha@globex-test.com', name: 'Neha Gupta', title: 'NA', email: 'neha@globex-test.com', via: 'feed' },
+        { key: 'n:ravi|kumar', name: 'Ravi Kumar', title: 'Talent Acquisition', company: 'Pylon Consulting Test', via: 'feed' }] });
+    const board = await get('/api/recruiters');
+    ok('board groups people across jobs', board.rows.length === 4, JSON.stringify(board.counts));
+    // Priya's address came from the job text (has-email); Sam's was guessed by from-job (email-found).
+    ok('board stages', board.counts['has-email'] === 2 && board.counts['email-found'] === 1 && board.counts['name-only'] === 1, JSON.stringify(board.counts));
+    const ravi = board.rows.find(r => r.name === 'Ravi Kumar');
+    ok('agency recruiter flagged', ravi && ravi.agency === true && ravi.recruiterCompany === 'Pylon Consulting Test');
+    ok('placeholder title dropped', board.rows.find(r => r.name === 'Neha Gupta').title === '');
+    ok('tab filter', (await get('/api/recruiters?tab=has-email')).rows.length === 2);
+    ok('bad platform refused', (await get('/api/recruiters?platform=nope')).status === 400);
+
+    const mv = await post('/api/recruiters/to-outreach', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }], template: 't1' });
+    ok('journey A: address → pending contact', mv.created === 1 && mv.contactIds.length === 1, JSON.stringify(mv));
+    const neha = await Contact.findOne({ userId, email: 'neha@globex-test.com' }).lean();
+    ok('contact carries the job and stays pending', neha && neha.jobTitle === 'React Developer' && String(neha.naukriJobId) === String(job2._id)
+      && neha.approvalStatus === 'pending' && neha.status === 'queued', JSON.stringify(neha));
+    const mv2 = await post('/api/recruiters/to-outreach', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }], template: 't1' });
+    ok('moving again creates nothing', mv2.created === 0 && mv2.duplicates === 1, JSON.stringify(mv2));
+    ok('name-only recruiter cannot go straight to outreach', (await post('/api/recruiters/to-outreach', { items: [{ jobId: String(job2._id), key: 'n:ravi|kumar' }] })).noEmail === 1);
+
+    const fe = await post('/api/recruiters/find-email', { jobId: String(job2._id), key: 'n:ravi|kumar', domain: 'pylon-test.com' });
+    ok('journey B: picked domain → guessed address', fe.prospect && /@pylon-test\.com$/.test(fe.prospect.email || ''), JSON.stringify(fe));
+    ok('find-email refuses free mail', (await post('/api/recruiters/find-email', { jobId: String(job2._id), key: 'n:ravi|kumar', domain: 'gmail.com' })).status === 400);
+    const after = await get('/api/recruiters');
+    ok('board: Neha in outreach, Ravi email found', after.rows.find(r => r.name === 'Neha Gupta').stage === 'in-outreach'
+      && after.rows.find(r => r.name === 'Ravi Kumar').stage === 'email-found', JSON.stringify(after.counts));
+    const moved = await post('/api/prospects/move', { ids: [fe.prospect.id], template: 't1' });
+    ok('guessed person moves to outreach', moved.moved === 1, JSON.stringify(moved));
+    const raviC = await Contact.findOne({ userId, email: fe.prospect.email }).lean();
+    ok('moved prospect carries {{jobTitle}} from its job', raviC && raviC.jobTitle === 'React Developer' && String(raviC.naukriJobId) === String(job2._id), JSON.stringify(raviC));
+    ok('board: Ravi now in outreach', (await get('/api/recruiters')).rows.find(r => r.name === 'Ravi Kumar').stage === 'in-outreach');
+    const bulk = await post('/api/recruiters/find-emails', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }] });
+    ok('bulk find uses the work address domain without a lookup', bulk.results[0].status === 'found' && bulk.results[0].domain === 'globex-test.com', JSON.stringify(bulk));
   } finally {
     await NaukriJob.deleteMany({ userId });
     await NaukriRun.deleteMany({ userId });
     await Prospect.deleteMany({ userId });
+    await Contact.deleteMany({ userId });
     server.close();
     await mongoose.disconnect();
   }

@@ -39,6 +39,11 @@ const prospectSchema = new mongoose.Schema({
   contactId: { type: String, default: null },
   movedAt:   { type: Date, default: null },
 
+  // Set when the person came from a job's recruiters (Jobs → Add to Discover, or
+  // the Recruiters tab), so a move carries the job onto the Contact ({{jobTitle}}).
+  naukriJobId: { type: mongoose.Schema.Types.ObjectId, ref: 'NaukriJob', default: undefined },
+  jobTitle:    { type: String, default: undefined },
+
   deleted:   { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true });
@@ -46,6 +51,7 @@ const prospectSchema = new mongoose.Schema({
 prospectSchema.index({ userId: 1, domain: 1, status: 1 });
 prospectSchema.index({ userId: 1, domain: 1, nameKey: 1 });
 prospectSchema.index({ userId: 1, movedAt: -1 });
+prospectSchema.index({ userId: 1, naukriJobId: 1 });
 
 prospectSchema.set('toJSON', {
   transform: (doc, ret) => {

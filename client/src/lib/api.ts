@@ -2425,6 +2425,86 @@ export const addSharedJobsApi = (keys: string[]) =>
 export const recruitersToDiscoverApi = (body: { jobId: string; domain: string; companyName?: string; key?: string }) =>
   apiFetch<{ added: unknown[]; existed: unknown[]; skipped: string[] }>('/api/prospects/from-job', { method: 'POST', ...json(body) });
 
+// ── Recruiters tab ───────────────────────────────────────────────────────────
+// Recruiters the job platforms named, one row per person (routes/recruiters.js).
+
+export type RecruiterStage = 'has-email' | 'name-only' | 'email-found' | 'in-outreach';
+export interface RecruiterJob {
+  id: string;
+  title: string;
+  company: string;
+  platform: PlatformId;
+  url: string;
+  postedAt: string | null;
+  experienceMin: number | null;
+  experienceMax: number | null;
+  applyStatus: NaukriApplyStatus;
+  naukriStage: string | null;
+  /** The app's fit score for the job, 0–100. */
+  score: number | null;
+}
+export interface RecruiterRow {
+  /** The person's identity across jobs. */
+  id: string;
+  name: string;
+  title: string;
+  email: string | null;
+  emailKind: 'work' | 'personal' | 'role' | null;
+  linkedin: string | null;
+  company: string;
+  recruiterCompany: string;
+  agency: boolean;
+  /** Every job this person posted, as {jobId, key} for the actions. */
+  refs: { jobId: string; key: string; linkedinTried: boolean }[];
+  /** Newest first. */
+  jobs: RecruiterJob[];
+  prospect: { id: string; email: string | null; emailConfidence: EmailConfidence | null; status: string; domain: string; note: string } | null;
+  contact: { id: string; status: string } | null;
+  contacted: boolean;
+  stage: RecruiterStage;
+  score: number;
+  reasons: string[];
+}
+export interface RecruiterBoard {
+  rows: RecruiterRow[];
+  truncated: boolean;
+  counts: Record<RecruiterStage, number>;
+  jobsWithRecruiters: number;
+}
+export interface RecruiterQuery { platform?: PlatformScope; q?: string; posted?: number; applied?: boolean; tab?: RecruiterStage }
+export type RecruiterRef = { jobId: string; key: string };
+
+export const listRecruitersApi = (p: RecruiterQuery) => {
+  const qs = new URLSearchParams();
+  if (p.platform) qs.set('platform', p.platform);
+  if (p.q) qs.set('q', p.q);
+  if (p.posted) qs.set('posted', String(p.posted));
+  if (p.applied) qs.set('applied', '1');
+  if (p.tab) qs.set('tab', p.tab);
+  return apiFetch<RecruiterBoard>(`/api/recruiters?${qs}`);
+};
+export const recruitersToOutreachApi = (items: RecruiterRef[], template: string) =>
+  apiFetch<{ ok: boolean; created: number; duplicates: number; blocked: number; noEmail: number; missing: number; contactIds: string[] }>(
+    '/api/recruiters/to-outreach', { method: 'POST', ...json({ items, template }) });
+export interface FindEmailResult {
+  jobId: string;
+  key: string;
+  status: 'found' | 'needs-domain' | 'error' | 'skipped' | 'missing';
+  company?: string;
+  domain?: string;
+  candidates?: CompanyCandidate[];
+  error?: string;
+  prospect?: Prospect | null;
+}
+export const findRecruiterEmailsApi = (items: RecruiterRef[]) =>
+  apiFetch<{ results: FindEmailResult[] }>('/api/recruiters/find-emails', { method: 'POST', ...json({ items }) });
+export const findRecruiterEmailApi = (body: RecruiterRef & { domain: string }) =>
+  apiFetch<{ prospect: Prospect | null }>('/api/recruiters/find-email', { method: 'POST', ...json(body) });
+/** Find LinkedIn through the all-platforms path, so jobs from any platform resolve. */
+export const findRecruiterLinkedinAnyApi = (jobId: string, key: string) =>
+  apiFetch<{ status: 'found' | 'none' | 'exists'; linkedin?: string }>(
+    `/api/p/all/jobs/${jobId}/recruiters/${encodeURIComponent(key)}/linkedin`, { method: 'POST' });
+
 // ── Discover: "Worth searching" ──────────────────────────────────────────────
 export interface WorthReason {
   points: number;

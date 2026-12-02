@@ -647,6 +647,9 @@ app.use('/api/sources', requireDb, require('./routes/sources'));
 // Discover tab: people found at a company, with guessed work emails. A
 // separate store from Lead (the LinkedIn posts board) — see models/Prospect.js.
 app.use('/api/prospects', requireDb, require('./routes/prospects'));
+// Recruiters tab: recruiters the job platforms named → outreach (directly, or via
+// Discover when only a name is known). See routes/recruiters.js.
+app.use('/api/recruiters', requireDb, require('./routes/recruiters'));
 // Company pages: one company across every module (read-only, lib/companyView.js).
 app.use('/api/companies', requireDb, require('./routes/companies'));
 app.use('/api/scrapes', requireDb, require('./routes/scrapes'));

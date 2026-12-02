@@ -504,6 +504,9 @@ export default function Jobs() {
             title="Add them to Discover as people to review. Nothing is emailed until you move them to outreach.">
             <i className="ti ti-user-plus" /> {addingRec === j.id ? 'Adding…' : 'Add to Discover'}
           </button>
+          <Link to="/recruiters" className="btn btn-xs" title="Every recruiter from every job, ready to email">
+            <i className="ti ti-user-star" /> All recruiters
+          </Link>
         </div>
       )}
     </div>

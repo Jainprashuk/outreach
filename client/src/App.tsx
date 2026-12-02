@@ -5,6 +5,7 @@ import Contacts from './pages/Contacts';
 import Mailbox from './pages/Mailbox';
 import Leads from './pages/Leads';
 import Discover from './pages/Discover';
+import Recruiters from './pages/Recruiters';
 import Companies from './pages/Companies';
 import Library from './pages/Library';
 import JobPlatforms from './pages/JobPlatforms';
@@ -105,6 +106,7 @@ export default function App() {
       <Route path="/" element={owner(<Dashboard />)} />
       <Route path="/leads" element={owner(<Leads />)} />
       <Route path="/discover" element={owner(<Discover />)} />
+      <Route path="/recruiters" element={owner(<Recruiters />)} />
       <Route path="/target-company" element={<DiscoverRedirect />} />
       <Route path="/companies" element={owner(<Companies />)} />
       <Route path="/companies/:key" element={owner(<Companies />)} />

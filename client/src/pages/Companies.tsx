@@ -15,7 +15,7 @@ import { STATUS_LABELS, CATEGORY_LABELS } from '../lib/format';
 import { companiesApi, companyApi, type CompanyDetail, type CompanyListRow } from '../lib/api';
 
 const SOURCE_TITLE: Record<string, string> = {
-  outreach: 'Direct (CSV / manual)', lead: 'From LinkedIn Leads', discover: 'From Discover', naukri: 'From Naukri → Find people',
+  outreach: 'Direct (CSV / manual)', lead: 'From LinkedIn Leads', discover: 'From Discover', naukri: 'From job platforms',
 };
 const EXCLUDED_NOTE: Record<string, string> = {
   searched: 'Searched in the last 30 days', 'said-no': 'Someone there said no recently', blocked: 'On your blocklist',
