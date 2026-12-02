@@ -205,8 +205,18 @@ const IP_ECHO = 'https://api.ipify.org';
 const IP_RE = /^[0-9a-f.:]{3,45}$/i;
 
 async function checkEgress() {
-  const viaProxy = await run('curl', ['-sS', '-m', '15', '--socks5-hostname', CFG.egressProxy, IP_ECHO], { timeout: 20000 });
-  const ip = viaProxy.stdout.trim();
+  // Up to 3 tries: a phone that has been idle (screen off, Wi-Fi power save)
+  // often drops the first new connection through it, then carries the rest.
+  // Measured 2026-12-02: ~1 in 5 fresh connections timed out, while 10/10 real
+  // page loads in Chrome succeeded (it reuses connections).
+  let ip = '';
+  let viaProxy = { ok: false };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    viaProxy = await run('curl', ['-sS', '-m', '15', '--socks5-hostname', CFG.egressProxy, IP_ECHO], { timeout: 20000 });
+    ip = viaProxy.stdout.trim();
+    if (viaProxy.ok && IP_RE.test(ip)) break;
+    if (attempt < 3) await sleep(3000);
+  }
   if (!viaProxy.ok || !IP_RE.test(ip)) {
     return { ok: false, error: 'Phone exit node unreachable (is Tailscale on and the phone online?). Run skipped — LinkedIn was not contacted.' };
   }
