@@ -186,6 +186,7 @@ direct connection.
 
 | What | Command |
 |---|---|
+| Open the LinkedIn browser (log back in) | Portal → **Leads** → **LinkedIn browser** button (the worker reports its `SCREEN_URL`), or `https://screen-li.jainprashuk.in` |
 | Which IP LinkedIn sees | `ssh cw 'cw li egress'` |
 | Worker log | `ssh cw 'cw logs li linkedin'` |
 | New selectors / queries pushed to linkdin-scrap | `ssh -t cw 'sudo cw li pull'` (next run uses them) |
