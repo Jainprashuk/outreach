@@ -164,7 +164,8 @@ write_env() {  # write_env <user> <token> <platforms>
       "JL_RUNS_DIR=/home/worker/jl-data/runs" \
       "CHROME_DEBUG=/opt/jl/chrome-debug.sh" \
       "CHROME_PROXY=socks5://$TS_SOCKS" \
-      "EGRESS_PROXY=$TS_SOCKS" >> "$STATE/$1.env"
+      "EGRESS_PROXY=$TS_SOCKS" \
+      "SCREEN_URL=https://$(host_of "$1")" >> "$STATE/$1.env"
   fi
   chmod 600 "$STATE/$1.env"
 }

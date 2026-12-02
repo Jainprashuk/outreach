@@ -21,6 +21,9 @@ const ACTIVE = ['queued', 'running'];
 const MAX_QUERIES = 20;
 // A worker polls every 20s; 90s of silence means the Mac slept or the process died.
 const ONLINE_MS = 90_000;
+// Same shape routes/admin.js accepts for a cloud browser link.
+const SCREEN_DOMAIN = (process.env.CLOUD_SCREEN_DOMAIN || 'jainprashuk.in').toLowerCase();
+const SCREEN_URL_RE = new RegExp(`^https://screen-[a-z0-9][a-z0-9-]{0,19}\\.${SCREEN_DOMAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 // A claimed run whose worker vanished mid-harvest. Longer than the longest
 // plausible run (20 searches x 8 scrolls plus page loads is well under an hour).
 const STALE_RUN_MS = 90 * 60_000;
@@ -113,6 +116,7 @@ router.get('/status', async (req, res) => {
         chromeUp: !!worker.chromeUp,
         linkedinLoggedIn: !!worker.linkedinLoggedIn,
         nextWakeAt: worker.nextWakeAt || null,
+        screenUrl: worker.screenUrl || '',
       },
       schedule: schedule.toJSON(),
       nextOccurrence: nextOccurrence(schedule, new Date()),
@@ -248,7 +252,7 @@ router.post('/:id/cancel', async (req, res) => {
 // polls every 20s and each call is a serverless cold-start candidate.
 router.post('/claim', async (req, res) => {
   try {
-    const { host, chromeUp, linkedinLoggedIn, nextWakeAt, defaultQueries, probeOnly } = req.body || {};
+    const { host, chromeUp, linkedinLoggedIn, nextWakeAt, defaultQueries, probeOnly, screenUrl } = req.body || {};
 
     const worker = await ScrapeWorker.getForUser(req.userId);
     const prevSeenAt = worker.lastSeenAt;
@@ -256,6 +260,12 @@ router.post('/claim', async (req, res) => {
     if (host !== undefined) worker.host = String(host).slice(0, 200);
     if (chromeUp !== undefined) worker.chromeUp = !!chromeUp;
     if (linkedinLoggedIn !== undefined) worker.linkedinLoggedIn = !!linkedinLoggedIn;
+    // Only a cloud-browser link on our own domain is kept: the portal renders it
+    // as a link, so anything else (or a Mac worker sending '') clears it.
+    if (screenUrl !== undefined) {
+      const u = String(screenUrl || '').trim().toLowerCase().replace(/\/+$/, '');
+      worker.screenUrl = SCREEN_URL_RE.test(u) ? u : '';
+    }
     if (nextWakeAt !== undefined) {
       const d = nextWakeAt ? new Date(nextWakeAt) : null;
       worker.nextWakeAt = d && !isNaN(d.getTime()) ? d : null;

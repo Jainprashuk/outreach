@@ -16,7 +16,7 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import {
   bulkUpdateLeadsApi, deleteLeadApi, deleteLeadsApi, importLeadsApi, loadLeadsApi,
-  loadLeadOutcomesApi,
+  loadLeadOutcomesApi, scrapeStatusApi,
   type ApplyStatus, type Lead, type LeadFile, type LeadOutcomeMap, type MoveToOutreachResult,
 } from '../lib/api';
 import { downloadTextFile, readFileText, toDelimitedText } from '../lib/csv';
@@ -100,6 +100,9 @@ export default function Leads() {
   const [detail, setDetail] = useState<Lead | null>(null);
   // Lets the open modal pick up its own refreshed row after a save.
   const leadsRef = useRef<Lead[]>([]);
+  // The LinkedIn worker's browser on the cloud VM (cw-li), reported by the
+  // worker itself; '' when the worker runs on a Mac or has never checked in.
+  const [liScreenUrl, setLiScreenUrl] = useState('');
 
   const reload = async () => {
     const [rows, out] = await Promise.all([
@@ -115,6 +118,7 @@ export default function Leads() {
   useEffect(() => {
     reload().catch(err => setError(err.message)).finally(() => setLoading(false));
     app.loadTemplates().catch(() => { /* the modal shows the empty state */ });
+    scrapeStatusApi().then(s => setLiScreenUrl(s.worker.screenUrl || '')).catch(() => { /* no button */ });
   }, []);
 
   const resetPage = () => setPage(1);
@@ -371,6 +375,12 @@ export default function Leads() {
             onClick={() => { setShowScrape(v => !v); setShowImport(false); setShowSources(false); }}>
             <i className={showScrape ? 'ti ti-x' : 'ti ti-brand-linkedin'} /> {showScrape ? 'Close scrape' : 'Scrape'}
           </button>
+          {liScreenUrl && (
+            <a className="btn btn-sm" href={liScreenUrl} target="_blank" rel="noreferrer"
+              title="The cloud browser the LinkedIn harvest uses (its traffic goes out through your phone). Open it to log back into LinkedIn.">
+              <i className="ti ti-cloud" /> LinkedIn browser
+            </a>
+          )}
           <button className="btn btn-sm" type="button" title="Hiring posts and HN Who is hiring — more places to find real emails"
             onClick={() => { setShowSources(v => !v); setShowImport(false); setShowScrape(false); }}>
             <i className={showSources ? 'ti ti-x' : 'ti ti-world-search'} /> {showSources ? 'Close sources' : 'Sources'}

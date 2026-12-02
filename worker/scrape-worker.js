@@ -500,6 +500,9 @@ async function main() {
           linkedinLoggedIn: loggedIn,
           nextWakeAt: wake,
           defaultQueries: defaultQueries(),
+          // The cloud worker's browser screen (cw sets it), so the Leads page
+          // can link to it. '' on a Mac, which clears any old one.
+          screenUrl: process.env.SCREEN_URL || '',
           // Still heartbeat while the other worker has the browser, so the panel
           // keeps saying "ready" instead of "your Mac is asleep" for the length
           // of someone else's run. The server hands back no work for these.

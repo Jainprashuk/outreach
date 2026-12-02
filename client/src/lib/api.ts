@@ -1121,6 +1121,8 @@ export interface ScrapeWorkerState {
   linkedinLoggedIn: boolean;
   /** Next `pmset` wake, so an offline message can name a time instead of "eventually". */
   nextWakeAt: string | null;
+  /** The worker's browser screen when it runs on the cloud VM (LinkedIn via the phone); '' on a Mac. */
+  screenUrl: string;
 }
 
 export interface ScrapeStatus {

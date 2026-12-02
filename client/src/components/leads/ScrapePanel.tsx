@@ -61,7 +61,9 @@ function readiness(s: ScrapeStatus): Readiness {
   }
   if (!worker.linkedinLoggedIn) {
     return { tone: 'warn', icon: 'ti-lock', verb: 'Queue scrape',
-      text: 'Worker is up but LinkedIn is logged out. Log in inside the debug Chrome window.' };
+      text: worker.screenUrl
+        ? 'Worker is up but LinkedIn is logged out. Open the LinkedIn browser and log in there.'
+        : 'Worker is up but LinkedIn is logged out. Log in inside the debug Chrome window.' };
   }
   if (!worker.chromeUp) {
     return { tone: 'warn', icon: 'ti-browser', verb: 'Scrape now',
@@ -294,7 +296,12 @@ export default function ScrapePanel({ open, onOpen, onImported, onHelp }: Props)
             style={ready.tone === 'warn' ? { background: 'var(--amber-bg)', color: 'var(--amber)' } : undefined}>
             <i className={`ti ${ready.icon}`} />
             <span>{ready.text}</span>
-            {ready.tone !== 'ok' && onHelp && (
+            {status.worker.screenUrl && !status.worker.linkedinLoggedIn ? (
+              <a className="btn btn-xs" href={status.worker.screenUrl} target="_blank" rel="noreferrer"
+                style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                <i className="ti ti-cloud" /> Open LinkedIn browser
+              </a>
+            ) : ready.tone !== 'ok' && onHelp && (
               <button className="btn btn-xs" onClick={onHelp} style={{ marginLeft: 'auto', flexShrink: 0 }} type="button">
                 <i className="ti ti-book" /> Setup guide
               </button>

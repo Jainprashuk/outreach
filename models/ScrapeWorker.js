@@ -13,6 +13,10 @@ const scrapeWorkerSchema = new mongoose.Schema({
   host:             { type: String, default: '' },
   chromeUp:         { type: Boolean, default: false },
   linkedinLoggedIn: { type: Boolean, default: false },
+  // The worker's own browser screen, when it runs on the cloud VM (cw-li sets
+  // SCREEN_URL). Empty for a worker on a Mac. The Leads page links to it so a
+  // logged-out LinkedIn can be fixed from the portal.
+  screenUrl:        { type: String, default: '' },
   // Parsed from the worker's `pmset -g sched`, so an offline-worker message can
   // name the time the Mac will next wake instead of saying "eventually".
   nextWakeAt:       { type: Date, default: null },
