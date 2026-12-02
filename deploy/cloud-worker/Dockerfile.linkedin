@@ -9,11 +9,13 @@
 # with its venv beside it, so `cw li pull` updates it without a rebuild and the
 # lead store survives every rebuild. Debian bookworm's Python is 3.11, which is
 # what pyproject.toml asks for. No Playwright browsers: jl only attaches to the
-# container's Chrome over CDP.
+# container's Chrome over CDP. libatomic1: the Node binary bundled in the Python
+# playwright wheel needs it on arm64 (without it every harvest dies with
+# "Connection closed while reading from the driver").
 FROM outreach-cw:latest
 
 USER root
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-venv git \
+ && apt-get install -y --no-install-recommends python3 python3-venv git libatomic1 \
  && rm -rf /var/lib/apt/lists/*
 USER worker
