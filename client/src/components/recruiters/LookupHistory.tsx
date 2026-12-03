@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -238,7 +239,7 @@ export function PersonLookupsModal({ row, onClose, onChanged }: { row: Recruiter
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="edit-modal-wrap open" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="edit-modal" role="dialog" aria-modal="true" style={{ maxWidth: 860 }}>
         <div className="reply-modal-header">
@@ -255,6 +256,7 @@ export function PersonLookupsModal({ row, onClose, onChanged }: { row: Recruiter
             : <LookupTable items={items} showWho={false} onChanged={() => { load(); onChanged(); }} />}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
@@ -489,7 +490,7 @@ function MoveModal({ rows, onClose, onDone }: { rows: RecruiterRow[]; onClose: (
     }
   };
 
-  return (
+  return createPortal(
     <div className="edit-modal-wrap open" onClick={e => { if (e.target === e.currentTarget && !saving) onClose(); }}>
       <div className="edit-modal" role="dialog" aria-modal="true" style={{ maxWidth: 560 }}>
         <div className="reply-modal-header">
@@ -529,7 +530,8 @@ function MoveModal({ rows, onClose, onDone }: { rows: RecruiterRow[]; onClose: (
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -538,7 +540,7 @@ function DomainPicker({ company, name, candidates, busy, onPick, onClose }: {
 }) {
   const [typed, setTyped] = useState('');
   useEscape(onClose, busy);
-  return (
+  return createPortal(
     <div className="edit-modal-wrap open" onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="edit-modal" role="dialog" aria-modal="true" style={{ maxWidth: 480 }}>
         <div className="reply-modal-header">
@@ -565,6 +567,7 @@ function DomainPicker({ company, name, candidates, busy, onPick, onClose }: {
           </form>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
