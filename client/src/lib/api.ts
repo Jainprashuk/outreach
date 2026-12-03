@@ -2508,6 +2508,19 @@ export interface RecruiterLookup {
 }
 export interface LookupSummaryKind { total: number; last30: number; byStatus: Partial<Record<LookupStatus, number>>; credits: number }
 export interface LookupQuery { kind?: LookupKind | ''; status?: LookupStatus | 'failed' | ''; before?: string }
+export interface RecruiterBucket { people: number; withEmail: number; emailed: number; replied: number; bounced: number }
+export interface RecruiterAnalytics {
+  total: RecruiterBucket & { inOutreach: number };
+  funnel: { key: 'named' | 'email' | 'outreach' | 'emailed' | 'replied'; n: number }[];
+  bySource: (RecruiterBucket & { key: string })[];
+  byPlatform: (RecruiterBucket & { key: string })[];
+  byKind: { agency: RecruiterBucket; direct: RecruiterBucket };
+  applications: { emailed: { jobs: number; seen: number }; notEmailed: { jobs: number; seen: number } };
+  baseline: { emailed: number; replied: number };
+  lookups: Record<LookupKind, LookupSummaryKind>;
+  jobsWithRecruiters: number;
+}
+export const recruiterAnalyticsApi = () => apiFetch<RecruiterAnalytics>('/api/recruiters/analytics');
 export const listLookupsApi = (p: LookupQuery) => {
   const qs = new URLSearchParams();
   if (p.kind) qs.set('kind', p.kind);

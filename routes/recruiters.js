@@ -17,6 +17,7 @@ const { lookupCompany } = require('../lib/discovery/companyLookup');
 const { isPlatform } = require('../lib/platforms');
 const ep = require('../lib/emailPatterns');
 const { logLookup, listLookups, lookupSummary } = require('../lib/recruiterLookupLog');
+const { recruiterAnalytics } = require('../lib/recruiterAnalytics');
 
 const router = express.Router();
 const MAX_ITEMS = 200;
@@ -204,6 +205,11 @@ router.post('/find-email', async (req, res) => {
     if (err instanceof RecruiterProspectError) return res.status(err.status).json({ error: err.message });
     err500(res, err);
   }
+});
+
+// GET /api/recruiters/analytics — Analytics → Recruiters.
+router.get('/analytics', async (req, res) => {
+  try { res.json(await recruiterAnalytics(req.userId)); } catch (err) { err500(res, err); }
 });
 
 // GET /api/recruiters/lookups?kind=&status=&before=&limit= — the lookup history,

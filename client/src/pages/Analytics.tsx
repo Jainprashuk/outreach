@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import { Card, HBar } from '../components/AnalyticsCards';
 import LeadsAnalytics from '../components/LeadsAnalytics';
 import DiscoverAnalytics from '../components/DiscoverAnalytics';
+import RecruitersSection from '../components/analytics/RecruitersSection';
 import NaukriAnalytics from '../components/NaukriAnalytics';
 import ReportsPanel from '../components/ReportsPanel';
 import AdminUserAnalytics from '../components/AdminUserAnalytics';
@@ -444,7 +445,7 @@ function HourChart({ hours }: { hours: number[] }) {
 
 // ── Sections ─────────────────────────────────────────────────────────────────
 type Sec = AnSec;
-const SECS: Sec[] = ['overview', 'outreach', 'replies', 'activity', 'interviews', 'naukri', 'leads', 'discover', 'reports'];
+const SECS: Sec[] = ['overview', 'outreach', 'replies', 'activity', 'interviews', 'naukri', 'recruiters', 'leads', 'discover', 'reports'];
 const NAV: Array<{ group: string; items: Array<{ id: Sec; icon: string; label: string }> }> = [
   { group: 'Home', items: [{ id: 'overview', icon: 'ti-layout-dashboard', label: 'Overview' }] },
   { group: 'Email outreach', items: [
@@ -455,6 +456,7 @@ const NAV: Array<{ group: string; items: Array<{ id: Sec; icon: string; label: s
   { group: 'Pipeline', items: [
     { id: 'interviews', icon: 'ti-user-check', label: 'Interviews' },
     { id: 'naukri', icon: 'ti-briefcase', label: 'Job platforms' },
+    { id: 'recruiters', icon: 'ti-user-star', label: 'Recruiters' },
     { id: 'leads', icon: 'ti-target-arrow', label: 'Leads' },
     { id: 'discover', icon: 'ti-compass', label: 'Discover' },
   ] },
@@ -467,6 +469,7 @@ const SUBTITLE: Record<Sec, string> = {
   activity: 'Everything that happened in the last hour, day, week and month.',
   interviews: 'Every interview you track — from contacts, leads or added by hand.',
   naukri: 'Job platforms: what was applied to, why the rest stopped, and what recruiters did.',
+  recruiters: 'The people behind the jobs: how many you can reach, whether they reply, and whether emailing them helps your application.',
   leads: 'Your staged lead pipeline, before it becomes outreach.',
   discover: 'People found with Discover, and how their guessed emails performed.',
   reports: 'Reports for any period — on screen, as a PDF, or emailed to you.',
@@ -822,6 +825,7 @@ export default function Analytics() {
   else if (view === 'activity') content = <ActivitySection initial={S.activity} interviews={interviews} />;
   else if (view === 'interviews') content = <InterviewsSection interviews={interviews} funnel={iv} repliedCount={m.repliedCount} />;
   else if (view === 'naukri') content = <NaukriAnalytics refreshToken={refreshToken} />;
+  else if (view === 'recruiters') content = <RecruitersSection refreshToken={refreshToken} />;
   else if (view === 'leads') content = <LeadsAnalytics refreshToken={refreshToken} />;
   else if (view === 'discover') content = <DiscoverAnalytics refreshToken={refreshToken} />;
   else content = <ReportsPanel />;

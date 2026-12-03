@@ -10,7 +10,7 @@ import {
   type ActionCenterSummary, type AnalyticsSummary, type DiscoverAnalytics, type Interview, type NaukriAnalytics,
 } from '../../lib/api';
 
-export type AnSec = 'overview' | 'outreach' | 'replies' | 'interviews' | 'activity' | 'naukri' | 'leads' | 'discover' | 'reports';
+export type AnSec = 'overview' | 'outreach' | 'replies' | 'interviews' | 'activity' | 'naukri' | 'recruiters' | 'leads' | 'discover' | 'reports';
 
 interface Attn { tone: 'bad' | 'warn' | 'info'; icon: string; text: ReactNode; to: string; cta: string }
 

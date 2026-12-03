@@ -110,5 +110,29 @@ console.log('\nfilters');
   eq('no filters keeps all', b.filterRows(rows, { now }).length, 2);
 }
 
+// ── analytics summary
+{
+  const { summarize, sourceOf } = require('../lib/recruiterAnalytics');
+  const job = (o) => ({ id: 'j', platform: 'instahyre', applyStatus: 'none', naukriStage: null, ...o });
+  const rows = [
+    { email: 'a@x.com', emailKind: 'work', agency: false, stage: 'in-outreach', contact: { id: 'c1' }, prospect: null,
+      jobs: [job({ applyStatus: 'applied', naukriStage: 'viewed' })] },
+    { email: null, agency: true, stage: 'in-outreach', contact: { id: 'c2' }, prospect: { email: 'b@y.com', emailConfidence: 'low' },
+      jobs: [job({ platform: 'hirist', applyStatus: 'applied' })] },
+    { email: null, agency: false, stage: 'name-only', contact: null, prospect: null, jobs: [job({ applyStatus: 'applied', naukriStage: 'shortlisted' })] },
+  ];
+  const byId = new Map([
+    ['c1', { lastSentAt: new Date(), repliedAt: new Date() }],
+    ['c2', { lastSentAt: new Date(), status: 'bounced' }],
+  ]);
+  const r = summarize(rows, byId);
+  eq('analytics: people / email / emailed / replied / bounced', [r.total.people, r.total.withEmail, r.total.emailed, r.total.replied, r.total.bounced].join(), '3,2,2,1,1');
+  eq('analytics: funnel ends at replied', r.funnel.map(f => f.n).join(), '3,2,2,2,1');
+  eq('analytics: source of a guessed address', sourceOf(rows[1]), 'guess-low');
+  eq('analytics: agency split', [r.byKind.agency.people, r.byKind.direct.people].join(), '1,2');
+  eq('analytics: applications split by emailed', [r.applications.emailed.jobs, r.applications.emailed.seen, r.applications.notEmailed.jobs, r.applications.notEmailed.seen].join(), '2,1,1,1');
+  eq('analytics: platform buckets', r.byPlatform.map(p => `${p.key}:${p.people}`).join(), 'instahyre:2,hirist:1');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
