@@ -769,8 +769,9 @@ const buildSnippet = (text) => {
   return snippet;
 };
 
-// Strips angle brackets from a raw Message-ID header value.
 const { syncStars } = require('./lib/mailbox/gmailStar');
+const { htmlToText } = require('./lib/discovery/website');
+// Strips angle brackets from a raw Message-ID header value.
 const cleanMsgId = (id) => (id || '').replace(/^<|>$/g, '') || null;
 
 // Has this exact message already been captured in the contact's thread? Lean
@@ -820,8 +821,12 @@ const tryMatchReply = async (parsed, byMessageId, byEmail, replied, userId) => {
   if (threadHasMessageId(contact, inboundMessageId)) return; // already captured this exact message
 
   const repliedAt = parsed.date || new Date();
-  const replySnippet = buildSnippet(parsed.text || parsed.html || '');
-  const fullBody = parsed.text || parsed.html || '';
+  // Some senders (web-mail portals, ATS tools) send HTML only — no text/plain part.
+  // Keep a readable text version so the Mailbox, the snippet and the classifier get
+  // words, not markup. The HTML is still stored as-is.
+  const bodyText = parsed.text || htmlToText(parsed.html || '');
+  const replySnippet = buildSnippet(bodyText);
+  const fullBody = bodyText;
 
   const verdict = await classifyReply({
     subject: parsed.subject, body: fullBody,
@@ -832,7 +837,7 @@ const tryMatchReply = async (parsed, byMessageId, byEmail, replied, userId) => {
   const threadEntry = {
     direction: 'inbound',
     subject: parsed.subject || '',
-    text: parsed.text || '',
+    text: bodyText,
     html: parsed.html || '',
     messageId: inboundMessageId,
     inReplyTo: cleanMsgId(parsed.inReplyTo),

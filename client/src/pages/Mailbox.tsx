@@ -7,8 +7,18 @@
 // app emailed, paged from the server (GET /api/contacts/sent) and kept out of the store.
 //
 // Renders each message's plain-text body only (never `html`) — no sanitizer needed since
-// nothing is ever injected into the DOM as markup.
+// nothing is ever injected into the DOM as markup. A reply that came HTML-only (no
+// text/plain part) is shown as the text of its HTML, parsed in an inert document.
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+/** Text of an HTML body. DOMParser builds an inert document: no scripts run, nothing loads. */
+const textOfHtml = (html: string) => {
+  if (!html) return '';
+  try {
+    const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h[1-6])>/gi, '$&\n'), 'text/html');
+    return (doc.body.textContent || '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+  } catch { return ''; }
+};
 import { Link, useSearchParams } from 'react-router-dom';
 import { companyHref } from '../lib/companyLink';
 import Layout from '../components/Layout';
@@ -737,7 +747,7 @@ export default function Mailbox() {
                 {orderedThread.map((m, i) => {
                   const mk = `${selected.id}:${i}`;
                   const isOpen = msgOpen[mk] ?? (m.direction === 'inbound' || i === orderedThread.length - 1);
-                  const body = m.text || '(no content captured)';
+                  const body = m.text || textOfHtml(m.html) || '(no content captured)';
                   return (
                     <div key={i} className={`mailbox-bubble ${m.direction}${isOpen ? '' : ' collapsed'}`}>
                       <button type="button" className="mbx-msg-head" aria-expanded={isOpen}
