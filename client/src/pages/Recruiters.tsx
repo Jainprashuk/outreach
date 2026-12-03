@@ -191,7 +191,7 @@ export default function Recruiters() {
         </button>
       }>
       <div className="section-head" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="nav-tabs">
+        <div className="nav-tabs" style={{ flex: '1 1 100%', marginBottom: 0 }}>
           {TABS.map(t => (
             <button key={t.key} type="button" title={t.tip} className={`nav-tab${view === 'board' && tab === t.key ? ' active' : ''}`} onClick={() => { setTab(t.key); setView('board'); }}>
               <i className={`ti ${t.icon}`} /> {t.label}
@@ -199,7 +199,7 @@ export default function Recruiters() {
             </button>
           ))}
           <button type="button" title="Every LinkedIn search and email guess, found or not" className={`nav-tab${view === 'history' ? ' active' : ''}`} onClick={() => setView('history')}>
-            <i className="ti ti-history" /> Lookup history
+            <i className="ti ti-history" /> History
           </button>
         </div>
         {view === 'board' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -255,7 +255,7 @@ export default function Recruiters() {
                   <input type="checkbox" className="row-cb" checked={selected.has(r.id)} disabled={!selectable(r)}
                     onChange={e => toggleRow(r.id, e.target.checked)} />
                 </td>
-                <td>
+                <td style={{ maxWidth: 230 }}>
                   <div className="contact-chip">
                     <Avatar name={r.name} />
                     <div style={{ minWidth: 0 }}>
@@ -278,10 +278,10 @@ export default function Recruiters() {
                   <div style={{ fontWeight: 500 }}>{r.company || '—'}</div>
                   {r.agency && <div style={{ color: 'var(--text3)' }}>via {r.recruiterCompany}</div>}
                 </td>
-                <td style={{ fontSize: 12, maxWidth: 300 }}>
+                <td style={{ fontSize: 12, maxWidth: 260 }}>
                   <JobCell r={r} />
                 </td>
-                <td style={{ fontSize: 13 }}>
+                <td style={{ fontSize: 13, maxWidth: 240 }}>
                   <EmailCell r={r} editing={editing === r.id} busy={busy === r.id}
                     onEdit={() => setEditing(r.id)} onCancel={() => setEditing(null)} onSave={email => saveEmail(r, email)} />
                 </td>
@@ -421,8 +421,9 @@ function RowActions({ r, busy, onMove, onFind, onLinkedin, onHistory }: {
       )}
       {!r.linkedin && r.name && r.stage !== 'in-outreach' && (
         <button className="btn btn-xs" type="button" onClick={onLinkedin} disabled={busy}
-          title={liTried ? 'Searched before and not found — try again' : 'Search for their LinkedIn profile (uses one search credit)'}>
-          <i className="ti ti-brand-linkedin" /> {liTried ? 'Retry' : 'LinkedIn'}
+          aria-label={liTried ? 'Retry LinkedIn search' : 'Find LinkedIn'}
+          title={liTried ? 'Searched before and not found — search LinkedIn again (one search credit)' : 'Search for their LinkedIn profile (uses one search credit)'}>
+          <i className="ti ti-brand-linkedin" />{liTried && <i className="ti ti-refresh" style={{ fontSize: 11 }} />}
         </button>
       )}
       {r.stage === 'name-only' && (
