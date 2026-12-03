@@ -1,10 +1,26 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // base '/app/' — the SPA is served by the existing Express server under /app,
 // behind the same auth middleware as the classic UI.
+// The filenames below are fixed, and browsers cache them for hours (the CDN sends
+// max-age=14400), so a deploy reached an open tab only up to 4 hours later — and
+// Step 2/3 send what the browser renders, so stale code could send stale emails.
+// index.html is never cached (max-age=0), so stamping its asset links with a
+// per-build version makes every deploy fetch the new bundle at once, while the
+// files keep their stable names.
+const BUILD_ID = Date.now().toString(36);
+const versionAssets = (): Plugin => ({
+  name: 'version-assets',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) => html.replace(/(\/app\/assets\/app\.(?:js|css))"/g, `$1?v=${BUILD_ID}"`),
+  },
+});
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionAssets()],
   base: '/app/',
   build: {
     outDir: 'dist',

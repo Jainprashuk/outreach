@@ -111,7 +111,8 @@ const userId = new mongoose.Types.ObjectId();
     const moved = await post('/api/prospects/move', { ids: [fe.prospect.id], template: 't1' });
     ok('guessed person moves to outreach', moved.moved === 1, JSON.stringify(moved));
     const raviC = await Contact.findOne({ userId, email: fe.prospect.email }).lean();
-    ok('moved prospect carries {{jobTitle}} and {{jobLink}} from its job', raviC && raviC.jobTitle === 'React Developer' && raviC.jobUrl === 'https://www.instahyre.com/job-rc-2' && String(raviC.naukriJobId) === String(job2._id), JSON.stringify(raviC));
+    ok('moved agency recruiter: job, link, and the hiring company (not the agency)', raviC && raviC.jobTitle === 'React Developer' && raviC.jobUrl === 'https://www.instahyre.com/job-rc-2'
+      && raviC.company === 'Globex Test' && String(raviC.naukriJobId) === String(job2._id), JSON.stringify(raviC));
     ok('board: Ravi now in outreach', (await get('/api/recruiters')).rows.find(r => r.name === 'Ravi Kumar').stage === 'in-outreach');
     const bulk = await post('/api/recruiters/find-emails', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }] });
     ok('bulk find uses the work address domain without a lookup', bulk.results[0].status === 'found' && bulk.results[0].domain === 'globex-test.com', JSON.stringify(bulk));

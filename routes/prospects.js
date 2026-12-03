@@ -770,12 +770,13 @@ async function moveProspects(userId, ids, template) {
   const jobBySearch = new Map((searchIds.length
     ? await ProspectSearch.find({ _id: { $in: searchIds }, userId, naukriJobId: { $exists: true } }, { naukriJobId: 1, jobTitle: 1 }).lean()
     : []).map(s => [String(s._id), s]));
-  // The posting's URL for {{jobLink}}, read from the job itself at move time.
+  // The posting's URL for {{jobLink}} (and its company), read from the job at move time.
   const jobIds = [...new Set([...docs.map(d => d.naukriJobId), ...[...jobBySearch.values()].map(s => s.naukriJobId)]
     .filter(Boolean).map(String))];
-  const urlByJob = new Map((jobIds.length
-    ? await NaukriJob.find({ _id: { $in: jobIds }, userId }, { url: 1 }).lean()
-    : []).map(j => [String(j._id), j.url || '']));
+  const jobDocs = new Map((jobIds.length
+    ? await NaukriJob.find({ _id: { $in: jobIds }, userId }, { url: 1, company: 1 }).lean()
+    : []).map(j => [String(j._id), j]));
+  const urlByJob = new Map([...jobDocs].map(([id, j]) => [id, j.url || '']));
 
   const out = { moved: 0, alreadyMoved: 0, notReady: 0, blocked: 0, duplicates: 0 };
   const contactIds = new Map();
@@ -789,7 +790,9 @@ async function moveProspects(userId, ids, template) {
       _prospectId: String(d._id),
       name: d.name,
       email: d.email,
-      company: d.company || '',
+      // A recruiter added from a job is emailed about that job, so {{company}} is the
+      // hiring company — not their agency, which is only where their address lives.
+      company: (d.naukriJobId && (jobDocs.get(String(d.naukriJobId)) || {}).company) || d.company || '',
       role: d.title || '',
       template,
       prospectId: String(d._id),
