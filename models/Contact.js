@@ -23,6 +23,8 @@ const contactSchema = new mongoose.Schema({
   // started from that job) or when a source knew the person's LinkedIn profile. No
   // defaults, for the same reason as above. jobTitle feeds the {{jobTitle}} variable.
   jobTitle:    { type: String },
+  // The job posting's URL, for {{jobLink}}. Same rules as jobTitle: no default.
+  jobUrl:      { type: String },
   naukriJobId: { type: String },
   linkedin:    { type: String },
   // Set only on contacts copied in from the shared Library (routes/library.js).

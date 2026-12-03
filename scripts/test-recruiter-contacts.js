@@ -79,7 +79,7 @@ const userId = new mongoose.Types.ObjectId();
     ok('from-job ties the people to the job', rows.every(p => String(p.naukriJobId) === String(job._id) && p.jobTitle === 'Backend Engineer'));
 
     // ── Recruiters tab
-    const job2 = await NaukriJob.create({ userId, platform: 'instahyre', sourceId: 'rc-2', sourceKey: 'instahyre:rc-2', title: 'React Developer',
+    const job2 = await NaukriJob.create({ userId, platform: 'instahyre', sourceId: 'rc-2', sourceKey: 'instahyre:rc-2', title: 'React Developer', url: 'https://www.instahyre.com/job-rc-2',
       company: 'Globex Test', postedAt: new Date(), experienceMin: 1, applyStatus: 'applied',
       recruiters: [{ key: 'e:neha@globex-test.com', name: 'Neha Gupta', title: 'NA', email: 'neha@globex-test.com', via: 'feed' },
         { key: 'n:ravi|kumar', name: 'Ravi Kumar', title: 'Talent Acquisition', company: 'Pylon Consulting Test', via: 'feed' }] });
@@ -96,7 +96,7 @@ const userId = new mongoose.Types.ObjectId();
     const mv = await post('/api/recruiters/to-outreach', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }], template: 't1' });
     ok('journey A: address → pending contact', mv.created === 1 && mv.contactIds.length === 1, JSON.stringify(mv));
     const neha = await Contact.findOne({ userId, email: 'neha@globex-test.com' }).lean();
-    ok('contact carries the job and stays pending', neha && neha.jobTitle === 'React Developer' && String(neha.naukriJobId) === String(job2._id)
+    ok('contact carries the job and stays pending', neha && neha.jobTitle === 'React Developer' && neha.jobUrl === 'https://www.instahyre.com/job-rc-2' && String(neha.naukriJobId) === String(job2._id)
       && neha.approvalStatus === 'pending' && neha.status === 'queued', JSON.stringify(neha));
     const mv2 = await post('/api/recruiters/to-outreach', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }], template: 't1' });
     ok('moving again creates nothing', mv2.created === 0 && mv2.duplicates === 1, JSON.stringify(mv2));
@@ -111,7 +111,7 @@ const userId = new mongoose.Types.ObjectId();
     const moved = await post('/api/prospects/move', { ids: [fe.prospect.id], template: 't1' });
     ok('guessed person moves to outreach', moved.moved === 1, JSON.stringify(moved));
     const raviC = await Contact.findOne({ userId, email: fe.prospect.email }).lean();
-    ok('moved prospect carries {{jobTitle}} from its job', raviC && raviC.jobTitle === 'React Developer' && String(raviC.naukriJobId) === String(job2._id), JSON.stringify(raviC));
+    ok('moved prospect carries {{jobTitle}} and {{jobLink}} from its job', raviC && raviC.jobTitle === 'React Developer' && raviC.jobUrl === 'https://www.instahyre.com/job-rc-2' && String(raviC.naukriJobId) === String(job2._id), JSON.stringify(raviC));
     ok('board: Ravi now in outreach', (await get('/api/recruiters')).rows.find(r => r.name === 'Ravi Kumar').stage === 'in-outreach');
     const bulk = await post('/api/recruiters/find-emails', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }] });
     ok('bulk find uses the work address domain without a lookup', bulk.results[0].status === 'found' && bulk.results[0].domain === 'globex-test.com', JSON.stringify(bulk));

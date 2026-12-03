@@ -43,6 +43,13 @@ const { importContacts } = require('../lib/contactImport');
     { subject: 'Applied for Backend Engineer', body: 'Backend Engineer at Acme' });
   eq('missing jobTitle renders empty, never braces', renderTemplate({ subject: 'x {{jobTitle}} y', body: '' }, c, sender).subject, 'x  y');
 
+  console.log('\nrenderTemplate {{jobLink}}');
+  const withLink = { subject: 'About {{jobTitle}}', body: 'Hi {{name}},\nAbout the role.\n(Job: {{jobLink}})\nThanks' };
+  eq('filled when the contact has a job URL', renderTemplate(withLink, { ...c, jobTitle: 'SDE', jobUrl: 'https://naukri.com/job/1' }, sender).body,
+    'Hi Rahul,\nAbout the role.\n(Job: https://naukri.com/job/1)\nThanks');
+  eq('the whole line is dropped when there is no job URL', renderTemplate(withLink, c, sender).body, 'Hi Rahul,\nAbout the role.\nThanks');
+  eq('a template without the variable is unchanged', renderTemplate(plain, { ...c, jobUrl: 'https://x.y/1' }, sender), renderTemplate(plain, c, sender));
+
   console.log('\nimportContacts');
   rows = [];
   await importContacts([{ name: 'A', email: 'a@acme.in', company: 'Acme', role: 'HR' }], 'u1');
@@ -52,6 +59,10 @@ const { importContacts } = require('../lib/contactImport');
   eq('new optional fields stored when given', [lastInsert[0].jobTitle, lastInsert[0].naukriJobId, lastInsert[0].linkedin], ['Backend Engineer', 'j1', 'https://www.linkedin.com/in/someone']);
   await importContacts([{ name: 'A', email: 'c@acme.in', linkedin: 'javascript:alert(1)' }], 'u1');
   ok('a non-LinkedIn URL is dropped', !('linkedin' in lastInsert[0]));
+  await importContacts([{ name: 'A', email: 'd@acme.in', jobUrl: 'https://www.instahyre.com/job-1' }], 'u1');
+  eq('jobUrl stored', lastInsert[0].jobUrl, 'https://www.instahyre.com/job-1');
+  await importContacts([{ name: 'A', email: 'e@acme.in', jobUrl: 'javascript:alert(1)' }], 'u1');
+  ok('a non-http jobUrl is dropped', !('jobUrl' in lastInsert[0]));
 
   rows = [{ _id: 'x1', email: 'old@acme.in', company: '', role: 'CTO', linkedin: '', jobTitle: '' }];
   writes = [];

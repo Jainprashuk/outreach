@@ -770,6 +770,12 @@ async function moveProspects(userId, ids, template) {
   const jobBySearch = new Map((searchIds.length
     ? await ProspectSearch.find({ _id: { $in: searchIds }, userId, naukriJobId: { $exists: true } }, { naukriJobId: 1, jobTitle: 1 }).lean()
     : []).map(s => [String(s._id), s]));
+  // The posting's URL for {{jobLink}}, read from the job itself at move time.
+  const jobIds = [...new Set([...docs.map(d => d.naukriJobId), ...[...jobBySearch.values()].map(s => s.naukriJobId)]
+    .filter(Boolean).map(String))];
+  const urlByJob = new Map((jobIds.length
+    ? await NaukriJob.find({ _id: { $in: jobIds }, userId }, { url: 1 }).lean()
+    : []).map(j => [String(j._id), j.url || '']));
 
   const out = { moved: 0, alreadyMoved: 0, notReady: 0, blocked: 0, duplicates: 0 };
   const contactIds = new Map();
@@ -793,9 +799,9 @@ async function moveProspects(userId, ids, template) {
       ...(() => {
         // A person added from a job's recruiters carries the job itself; one found
         // by a search started from a job gets it through the search.
-        if (d.naukriJobId) return { jobTitle: d.jobTitle || '', naukriJobId: d.naukriJobId };
+        if (d.naukriJobId) return { jobTitle: d.jobTitle || '', naukriJobId: d.naukriJobId, jobUrl: urlByJob.get(String(d.naukriJobId)) || '' };
         const s = d.searchId && jobBySearch.get(String(d.searchId));
-        return s ? { jobTitle: s.jobTitle || '', naukriJobId: s.naukriJobId } : {};
+        return s ? { jobTitle: s.jobTitle || '', naukriJobId: s.naukriJobId, jobUrl: urlByJob.get(String(s.naukriJobId)) || '' } : {};
       })(),
     });
   }

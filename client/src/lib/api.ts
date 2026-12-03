@@ -63,6 +63,8 @@ export interface Contact {
   emailPattern?: string;
   /** Only on contacts from a Naukri job (Naukri → Find people); fills {{jobTitle}}. */
   jobTitle?: string;
+  /** The job posting's URL; fills {{jobLink}}. */
+  jobUrl?: string;
   naukriJobId?: string;
   linkedin?: string;
   status: ContactStatus;

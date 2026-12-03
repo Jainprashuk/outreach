@@ -130,7 +130,8 @@ export const BUILTIN_VARIABLES = [
   { key: 'name', desc: "Contact's first name" },
   { key: 'company', desc: "Contact's company" },
   { key: 'role', desc: "Contact's role" },
-  { key: 'jobTitle', desc: 'The Naukri job you applied to (contacts from Naukri → Find people)' },
+  { key: 'jobTitle', desc: 'The job this contact is about (contacts from job platforms: Recruiters, Jobs, Find people)' },
+  { key: 'jobLink', desc: 'Link to that job posting. A line using it is left out when the contact has no job' },
   { key: 'sender', desc: 'Your name' },
   { key: 'senderCompany', desc: 'Your company' },
   { key: 'profileLink', desc: 'Link to your profile card (blank until it is published)' },
@@ -154,11 +155,17 @@ export function cardFooter(body: string, links: string, cardLink: string): strin
   return parts.length ? `\n\n${parts.join(' · ')}` : '';
 }
 
+/** IDENTICAL to withoutEmptyJobLink() in lib/renderTemplate.js: drop a {{jobLink}} line when there is no job. */
+export function withoutEmptyJobLink(body: string, jobUrl?: string | null): string {
+  if (jobUrl || !body.includes('{{jobLink}}')) return body;
+  return body.split('\n').filter(line => !line.includes('{{jobLink}}')).join('\n');
+}
+
 export const renderTemplate = (
   templates: Record<string, Template>,
   sender: Sender,
   tplKey: string,
-  contact: Pick<Contact, 'name' | 'company' | 'role' | 'sentSubject' | 'jobTitle'>,
+  contact: Pick<Contact, 'name' | 'company' | 'role' | 'sentSubject' | 'jobTitle' | 'jobUrl'>,
 ): { subject: string; body: string } => {
   const tpl = templates[tplKey];
   if (!tpl) return { subject: '', body: '' };
@@ -168,6 +175,7 @@ export const renderTemplate = (
       .replace(/{{company}}/g, contact.company)
       .replace(/{{role}}/g, contact.role)
       .replace(/{{jobTitle}}/g, contact.jobTitle || '')
+      .replace(/{{jobLink}}/g, contact.jobUrl || '')
       .replace(/{{sender}}/g, sender.name)
       .replace(/{{senderCompany}}/g, sender.company)
       .replace(/{{sentSubject}}/g, contact.sentSubject || '');
@@ -186,7 +194,7 @@ export const renderTemplate = (
     : str);
   const render = (str: string) => replace(forVersion(str));
   const subject = render(tpl.subject);
-  const out = render(tpl.body);
+  const out = render(withoutEmptyJobLink(tpl.body, contact.jobUrl));
   if (!tpl.appendCard) return { subject, body: out };
   return { subject, body: `${out.trimEnd()}${cardFooter(out, render('{{profileLinks}}'), render('{{profileCardLink}}'))}` };
 };

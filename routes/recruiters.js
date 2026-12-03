@@ -42,7 +42,7 @@ function itemList(raw, max) {
 async function resolveItems(userId, items) {
   const jobs = await NaukriJob.find(
     { _id: { $in: [...new Set(items.map(i => i.jobId))] }, userId, deleted: { $ne: true } },
-    { title: 1, company: 1, recruiters: 1 },
+    { title: 1, company: 1, url: 1, recruiters: 1 },
   ).lean();
   const byId = new Map(jobs.map(j => [String(j._id), j]));
   return items.map(it => {
@@ -101,6 +101,7 @@ router.post('/to-outreach', async (req, res) => {
         role: String(r.title || '').trim(),
         template,
         jobTitle: job.title || '',
+        jobUrl: job.url || '',
         naukriJobId: String(job._id),
         linkedin: r.profileUrl || null,
       });
