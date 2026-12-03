@@ -892,7 +892,9 @@ router.post('/from-job', async (req, res) => {
     await checkDomain(req.userId, b.domain);
     const job = await NaukriJob.findOne({ _id: b.jobId, userId: req.userId, deleted: { $ne: true } }, { company: 1, title: 1, recruiters: 1 }).lean();
     if (!job) return res.status(404).json({ error: 'That job wasn’t found' });
-    const out = await recruitersToProspects(req.userId, { job, domain: b.domain, companyName: b.companyName, key: b.key });
+    const out = await recruitersToProspects(req.userId, {
+      job, domain: b.domain, companyName: b.companyName, key: b.key, log: { trigger: 'jobs-page', domainVia: 'picked' },
+    });
     res.status(out.added.length ? 201 : 200).json(out);
   } catch (err) {
     if (err instanceof RecruiterProspectError) return res.status(err.status).json({ error: err.message });

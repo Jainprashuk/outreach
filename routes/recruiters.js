@@ -16,6 +16,7 @@ const { loadBlocklistSets, isBlocked } = require('../lib/blocklist');
 const { lookupCompany } = require('../lib/discovery/companyLookup');
 const { isPlatform } = require('../lib/platforms');
 const ep = require('../lib/emailPatterns');
+const { logLookup, listLookups, lookupSummary } = require('../lib/recruiterLookupLog');
 
 const router = express.Router();
 const MAX_ITEMS = 200;
@@ -129,32 +130,46 @@ router.post('/find-emails', async (req, res) => {
     const domainFor = new Map(); // company → {domain} | {candidates}
     const results = [];
 
+    const trigger = items.length > 1 ? 'bulk' : 'manual';
     for (const { jobId, key, job, recruiter: r } of await resolveItems(req.userId, items)) {
       if (!job || !r) { results.push({ jobId, key, status: 'missing' }); continue; }
       // A recruiter at an agency writes from the agency's domain, not the client's.
       const company = String(r.company || job.company || '').trim();
+      const base = { kind: 'email', trigger, jobId: job._id, key, name: r.name || '', company, jobTitle: job.title || '' };
       let pick = null;
       const own = r.email && ep.domainOfEmail(r.email);
-      if (own && !ep.isFreeMail(own)) pick = { domain: own };
-      else if (!company) { results.push({ jobId, key, status: 'needs-domain', company, candidates: [] }); continue; }
+      if (own && !ep.isFreeMail(own)) pick = { domain: own, via: 'their-email' };
+      else if (!company) {
+        results.push({ jobId, key, status: 'needs-domain', company, candidates: [] });
+        await logLookup(req.userId, { ...base, status: 'needs-domain', error: 'The job has no company name' });
+        continue;
+      }
       else {
         const ck = company.toLowerCase();
         if (!domainFor.has(ck)) {
           const { candidates } = await lookupCompany(req.userId, company);
           const top = autoPick(candidates);
-          domainFor.set(ck, top ? { domain: top.domain } : { candidates: candidates.slice(0, 6) });
+          domainFor.set(ck, top ? { domain: top.domain, via: 'exact-match' } : { candidates: candidates.slice(0, 6) });
         }
         const d = domainFor.get(ck);
-        if (!d.domain) { results.push({ jobId, key, status: 'needs-domain', company, candidates: d.candidates }); continue; }
+        if (!d.domain) {
+          results.push({ jobId, key, status: 'needs-domain', company, candidates: d.candidates });
+          await logLookup(req.userId, {
+            ...base, status: 'needs-domain', candidates: d.candidates.map(c => c.domain),
+            error: d.candidates.length ? `${d.candidates.length} possible domains — pick one` : 'No domain found for this company',
+          });
+          continue;
+        }
         pick = d;
       }
       try {
-        const out = await recruitersToProspects(req.userId, { job, domain: pick.domain, companyName: company, key, block });
+        const out = await recruitersToProspects(req.userId, { job, domain: pick.domain, companyName: company, key, block, log: { trigger, domainVia: pick.via } });
         const p = out.added[0] || out.existed[0] || null;
         results.push({ jobId, key, status: p ? 'found' : 'skipped', domain: pick.domain, prospect: p });
       } catch (e) {
         if (!(e instanceof RecruiterProspectError)) throw e;
         results.push({ jobId, key, status: 'error', company, error: e.message });
+        await logLookup(req.userId, { ...base, status: /blocklist/.test(e.message) ? 'blocked' : 'error', error: e.message, domain: pick.domain, domainVia: pick.via });
       }
     }
     res.json({ results });
@@ -169,14 +184,49 @@ router.post('/find-email', async (req, res) => {
     if (!items) return res.status(400).json({ error: 'Bad jobId or key' });
     const [{ job, recruiter: r }] = await resolveItems(req.userId, items);
     if (!job || !r) return res.status(404).json({ error: 'That recruiter wasn’t found' });
-    const out = await recruitersToProspects(req.userId, {
-      job, domain: b.domain, companyName: String(r.company || job.company || ''), key: b.key,
-    });
-    res.json({ prospect: out.added[0] || out.existed[0] || null });
+    const companyName = String(r.company || job.company || '');
+    try {
+      const out = await recruitersToProspects(req.userId, {
+        job, domain: b.domain, companyName, key: b.key, log: { trigger: 'picked', domainVia: 'picked' },
+      });
+      res.json({ prospect: out.added[0] || out.existed[0] || null });
+    } catch (e) {
+      if (e instanceof RecruiterProspectError) {
+        await logLookup(req.userId, {
+          kind: 'email', trigger: 'picked', domainVia: 'picked', jobId: job._id, key: b.key, name: r.name || '',
+          company: companyName, jobTitle: job.title || '', domain: String(b.domain || ''),
+          status: /blocklist/.test(e.message) ? 'blocked' : 'error', error: e.message,
+        });
+      }
+      throw e;
+    }
   } catch (err) {
     if (err instanceof RecruiterProspectError) return res.status(err.status).json({ error: err.message });
     err500(res, err);
   }
+});
+
+// GET /api/recruiters/lookups?kind=&status=&before=&limit= — the lookup history,
+// newest first, with totals.
+router.get('/lookups', async (req, res) => {
+  try {
+    const q = req.query;
+    const [items, summary] = await Promise.all([
+      listLookups(req.userId, { kind: q.kind, status: q.status, before: q.before, limit: q.limit }),
+      q.before ? null : lookupSummary(req.userId),
+    ]);
+    res.json({ items, summary });
+  } catch (err) { err500(res, err); }
+});
+
+// POST /api/recruiters/lookups/for { refs:[{jobId,key}] } — one person's history
+// (a person is several {jobId,key}, one per job they posted).
+router.post('/lookups/for', async (req, res) => {
+  try {
+    const refs = itemList(req.body && req.body.refs, 50);
+    if (!refs) return res.status(400).json({ error: 'Expected 1–50 refs' });
+    res.json({ items: await listLookups(req.userId, { refs, limit: 100 }) });
+  } catch (err) { err500(res, err); }
 });
 
 module.exports = router;

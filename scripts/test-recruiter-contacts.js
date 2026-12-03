@@ -116,11 +116,32 @@ const userId = new mongoose.Types.ObjectId();
     ok('board: Ravi now in outreach', (await get('/api/recruiters')).rows.find(r => r.name === 'Ravi Kumar').stage === 'in-outreach');
     const bulk = await post('/api/recruiters/find-emails', { items: [{ jobId: String(job2._id), key: 'e:neha@globex-test.com' }] });
     ok('bulk find uses the work address domain without a lookup', bulk.results[0].status === 'found' && bulk.results[0].domain === 'globex-test.com', JSON.stringify(bulk));
+
+    // Lookup history: every attempt is recorded, found or not.
+    const hist = await get('/api/recruiters/lookups?kind=email');
+    const picked = hist.items.find(l => l.name === 'Ravi Kumar' && l.status === 'found');
+    ok('history: picked-domain guess recorded with domain, format and source', picked && picked.trigger === 'picked' && picked.domainVia === 'picked'
+      && picked.domain === 'pylon-test.com' && picked.pattern && picked.email === fe.prospect.email, JSON.stringify(picked));
+    ok('history: refused free-mail attempt recorded as failed', hist.items.some(l => l.name === 'Ravi Kumar' && l.status === 'error' && l.domain === 'gmail.com'));
+    ok('history: Jobs page from-job recorded', hist.items.some(l => l.trigger === 'jobs-page'));
+    ok('history: bulk find records their-email domain', hist.items.some(l => l.key === 'e:neha@globex-test.com' && l.domainVia === 'their-email'));
+    ok('history: summary totals', hist.summary && hist.summary.email.total === hist.items.length && hist.summary.linkedin.total === 0, JSON.stringify(hist.summary));
+    const failed = await get('/api/recruiters/lookups?status=failed');
+    ok('history: failed filter', failed.items.length > 0 && failed.items.every(l => !['found', 'exists'].includes(l.status)));
+    const person = await post('/api/recruiters/lookups/for', { refs: [{ jobId: String(job2._id), key: 'n:ravi|kumar' }] });
+    ok('history: one person', person.items.length >= 2 && person.items.every(l => l.key === 'n:ravi|kumar'), JSON.stringify(person.items.length));
+    const ravi2 = (await get('/api/recruiters')).rows.find(r => r.name === 'Ravi Kumar');
+    ok('board row carries its lookup count', ravi2.lookups && ravi2.lookups.n === person.items.length, JSON.stringify(ravi2.lookups));
+    const li = await post(`/api/p/all/jobs/${job2._id}/recruiters/${encodeURIComponent('n:ravi|kumar')}/linkedin`, {});
+    const liHist = await get('/api/recruiters/lookups?kind=linkedin');
+    ok('history: LinkedIn attempt recorded (no key → failed, still logged)', liHist.items.length === 1 && liHist.items[0].trigger === 'manual'
+      && (li.status === 'found' || li.status === 'none' || liHist.items[0].status === 'error'), JSON.stringify(liHist.items[0]));
   } finally {
     await NaukriJob.deleteMany({ userId });
     await NaukriRun.deleteMany({ userId });
     await Prospect.deleteMany({ userId });
     await Contact.deleteMany({ userId });
+    await require('../models/RecruiterLookup').deleteMany({ userId });
     server.close();
     await mongoose.disconnect();
   }

@@ -2466,6 +2466,8 @@ export interface RecruiterRow {
   stage: RecruiterStage;
   score: number;
   reasons: string[];
+  /** Lookups run for this person (LinkedIn and email), and the latest. */
+  lookups: { n: number; last: { kind: LookupKind; status: LookupStatus; at: string } } | null;
 }
 export interface RecruiterBoard {
   rows: RecruiterRow[];
@@ -2475,6 +2477,46 @@ export interface RecruiterBoard {
 }
 export interface RecruiterQuery { platform?: PlatformScope; q?: string; posted?: number; applied?: boolean; tab?: RecruiterStage }
 export type RecruiterRef = { jobId: string; key: string };
+
+export type LookupKind = 'linkedin' | 'email';
+export type LookupStatus = 'found' | 'exists' | 'none' | 'needs-domain' | 'skipped' | 'blocked' | 'capped' | 'error';
+export type LookupTrigger = 'manual' | 'bulk' | 'picked' | 'jobs-page' | 'approved' | 'recruiter_action' | 'all';
+/** One attempt to find a recruiter's LinkedIn or email (models/RecruiterLookup.js). */
+export interface RecruiterLookup {
+  id: string;
+  kind: LookupKind;
+  trigger: LookupTrigger;
+  status: LookupStatus;
+  error: string;
+  jobId: string | null;
+  key: string;
+  name: string;
+  company: string;
+  jobTitle: string;
+  query: string;
+  provider: string;
+  linkedin: string;
+  domain: string;
+  domainVia: string;
+  candidates?: string[];
+  pattern: string;
+  patternSource: string;
+  email: string;
+  confidence: string;
+  prospectId: string | null;
+  createdAt: string;
+}
+export interface LookupSummaryKind { total: number; last30: number; byStatus: Partial<Record<LookupStatus, number>>; credits: number }
+export interface LookupQuery { kind?: LookupKind | ''; status?: LookupStatus | 'failed' | ''; before?: string }
+export const listLookupsApi = (p: LookupQuery) => {
+  const qs = new URLSearchParams();
+  if (p.kind) qs.set('kind', p.kind);
+  if (p.status) qs.set('status', p.status);
+  if (p.before) qs.set('before', p.before);
+  return apiFetch<{ items: RecruiterLookup[]; summary: Record<LookupKind, LookupSummaryKind> | null }>(`/api/recruiters/lookups?${qs}`);
+};
+export const personLookupsApi = (refs: RecruiterRef[]) =>
+  apiFetch<{ items: RecruiterLookup[] }>('/api/recruiters/lookups/for', { method: 'POST', ...json({ refs }) });
 
 export const listRecruitersApi = (p: RecruiterQuery) => {
   const qs = new URLSearchParams();

@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar';
 import ConfidenceBadge from '../components/ConfidenceBadge';
 import { SkeletonRows } from '../components/Skeleton';
 import { PlatformTag, PLATFORM_LABEL } from '../components/naukri/platform';
+import { LookupHistoryView, PersonLookupsModal } from '../components/recruiters/LookupHistory';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -64,6 +65,8 @@ export default function Recruiters() {
   const [moveOpen, setMoveOpen] = useState<RecruiterRow[] | null>(null);
   const [picker, setPicker] = useState<{ row: RecruiterRow; company: string; candidates: CompanyCandidate[] } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [view, setView] = useState<'board' | 'history'>('board');
+  const [historyFor, setHistoryFor] = useState<RecruiterRow | null>(null);
 
   useEffect(() => { const t = setTimeout(() => setQDebounced(q), 300); return () => clearTimeout(t); }, [q]);
 
@@ -189,13 +192,16 @@ export default function Recruiters() {
       <div className="section-head" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div className="nav-tabs">
           {TABS.map(t => (
-            <button key={t.key} type="button" title={t.tip} className={`nav-tab${tab === t.key ? ' active' : ''}`} onClick={() => setTab(t.key)}>
+            <button key={t.key} type="button" title={t.tip} className={`nav-tab${view === 'board' && tab === t.key ? ' active' : ''}`} onClick={() => { setTab(t.key); setView('board'); }}>
               <i className={`ti ${t.icon}`} /> {t.label}
               <span style={{ marginLeft: 5, opacity: 0.6, fontSize: 11 }}>{counts ? counts[t.key] : '·'}</span>
             </button>
           ))}
+          <button type="button" title="Every LinkedIn search and email guess, found or not" className={`nav-tab${view === 'history' ? ' active' : ''}`} onClick={() => setView('history')}>
+            <i className="ti ti-history" /> Lookup history
+          </button>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {view === 'board' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, company or job" style={{ width: 220 }} />
           <select value={platform} onChange={e => setPlatform(e.target.value as PlatformScope)} style={{ width: 'auto' }} aria-label="Platform">
             {PLATFORMS.map(p => <option key={p} value={p}>{p === 'all' ? 'All platforms' : PLATFORM_LABEL[p]}</option>)}
@@ -206,8 +212,10 @@ export default function Recruiters() {
           <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 12, whiteSpace: 'nowrap' }}>
             <input type="checkbox" checked={applied} onChange={e => setApplied(e.target.checked)} /> Jobs I applied to
           </label>
-        </div>
+        </div>}
       </div>
+
+      {view === 'history' ? <LookupHistoryView /> : <>
 
       {tab === 'name-only' && rows.length > 0 && (
         <div className="info-box" style={{ marginBottom: 12 }}>
@@ -281,7 +289,7 @@ export default function Recruiters() {
                 </td>
                 <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                   <RowActions r={r} busy={busy === r.id}
-                    onMove={() => setMoveOpen([r])} onFind={() => findEmails([r])} onLinkedin={() => findLinkedin(r)} />
+                    onMove={() => setMoveOpen([r])} onFind={() => findEmails([r])} onLinkedin={() => findLinkedin(r)} onHistory={() => setHistoryFor(r)} />
                 </td>
               </tr>
             ))}
@@ -306,6 +314,9 @@ export default function Recruiters() {
       {moveOpen && moveOpen.length > 0 && (
         <MoveModal rows={moveOpen} onClose={() => setMoveOpen(null)} onDone={afterMove} />
       )}
+      </>}
+
+      {historyFor && <PersonLookupsModal row={historyFor} onClose={() => setHistoryFor(null)} onChanged={() => load(true)} />}
       {picker && (
         <DomainPicker company={picker.company} name={picker.row.name} candidates={picker.candidates}
           busy={busy === picker.row.id} onPick={pickDomain} onClose={() => setPicker(null)} />
@@ -394,12 +405,19 @@ function ContactBadge({ status }: { status: string }) {
   );
 }
 
-function RowActions({ r, busy, onMove, onFind, onLinkedin }: {
-  r: RecruiterRow; busy: boolean; onMove: () => void; onFind: () => void; onLinkedin: () => void;
+function RowActions({ r, busy, onMove, onFind, onLinkedin, onHistory }: {
+  r: RecruiterRow; busy: boolean; onMove: () => void; onFind: () => void; onLinkedin: () => void; onHistory: () => void;
 }) {
   const liTried = r.refs.some(x => x.linkedinTried);
+  const last = r.lookups?.last;
   return (
     <div style={{ display: 'inline-flex', gap: 6 }}>
+      {r.lookups && (
+        <button className="btn btn-xs" type="button" onClick={onHistory} aria-label="Lookup history"
+          title={`${r.lookups.n} lookup${r.lookups.n === 1 ? '' : 's'} — last: ${last?.kind === 'linkedin' ? 'LinkedIn' : 'email'}, ${last?.status.replace('-', ' ')}, ${last ? new Date(last.at).toLocaleDateString() : ''}`}>
+          <i className="ti ti-history" /> {r.lookups.n}
+        </button>
+      )}
       {!r.linkedin && r.name && r.stage !== 'in-outreach' && (
         <button className="btn btn-xs" type="button" onClick={onLinkedin} disabled={busy}
           title={liTried ? 'Searched before and not found — try again' : 'Search for their LinkedIn profile (uses one search credit)'}>
