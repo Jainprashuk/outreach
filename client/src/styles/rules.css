@@ -1,5 +1,5 @@
 /* Rule engine (pages/RuleEngine.tsx, pages/RulePolicy.tsx, components/rules). */
-.rx-page { display: flex; flex-direction: column; gap: 16px; max-width: 1000px; }
+.rx-page { display: flex; flex-direction: column; gap: 16px; }
 .rx-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .rx-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .rx-title-in { font-size: 17px; font-weight: 650; width: 100%; max-width: 380px; }
