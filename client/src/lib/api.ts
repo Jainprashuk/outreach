@@ -1707,7 +1707,7 @@ export interface NaukriConfig {
   apply: {
     maxPerRun: number; maxPerDay: number;
     /** THE gate. While false, nothing is applied to without an approval click. */
-    autoApproveEnabled: boolean; autoApproveMinScore: number;
+    autoApproveEnabled: boolean;
     delayMinMs: number; delayMaxMs: number; coverNote: string;
   };
   /** Which scoring policy scores this platform's new jobs ('default' or a policy id). */

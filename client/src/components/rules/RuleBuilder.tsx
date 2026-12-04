@@ -64,7 +64,7 @@ export default function RuleBuilder({ policy, readOnly, sends, onChange }: {
       <div className="rx-editor">
         {!readOnly && (
           <label className="form-label" style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 380 }}>Rule name
-            <input value={r.name} onChange={e => setRule(r.id, { ...r, name: e.target.value })} />
+            <input type="text" value={r.name} onChange={e => setRule(r.id, { ...r, name: e.target.value })} />
           </label>
         )}
         <label className="form-label" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Points (share of the 100)
@@ -109,7 +109,7 @@ export default function RuleBuilder({ policy, readOnly, sends, onChange }: {
     return (
       <div className="rx-editor">
         <label className="form-label" style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 380 }}>Rule name
-          <input value={r.name} disabled={readOnly} onChange={e => setRule(r.id, { ...r, name: e.target.value })} />
+          <input type="text" value={r.name} disabled={readOnly} onChange={e => setRule(r.id, { ...r, name: e.target.value })} />
         </label>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span className="form-label">When

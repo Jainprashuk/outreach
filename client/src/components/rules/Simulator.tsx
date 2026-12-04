@@ -67,7 +67,7 @@ export default function Simulator({ policy, defaultPlatform }: { policy: Scoring
             </select>
           </label>
           <label className="form-label" style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 160 }}>Find a job
-            <input type="search" value={q} placeholder="Title or company" onChange={e => setQ(e.target.value)} />
+            <input type="text" value={q} placeholder="Title or company" onChange={e => setQ(e.target.value)} />
           </label>
         </div>
         <div className="rx-hint" style={{ marginTop: 6 }}>Your latest 50 {PLATFORM_LABEL[platform]} jobs; search to find older ones. Nothing here is saved or applied.</div>
@@ -199,7 +199,7 @@ function JobData({ res, whatIf, over, setOver }: {
   const shown = (v: string | null | undefined, m?: MissingWhy) => (m ? missing(m) : <span>{v}</span>);
   const origin = d.origins.value.includes('recruiter') ? 'recruiter' : d.origins.value.includes('recommended') ? 'recommended' : 'search';
   const text = (k: 'title' | 'company' | 'location' | 'tags' | 'description', cur: string) => (
-    <input value={(over[k] as string | undefined) ?? cur} onChange={e => set(k, e.target.value)} aria-label={k} />
+    <input type="text" value={(over[k] as string | undefined) ?? cur} onChange={e => set(k, e.target.value)} aria-label={k} />
   );
   const numIn = (k: 'salaryLpa' | 'experienceMin' | 'experienceMax' | 'postedAgeDays', cur: string) => (
     <input type="number" value={over[k] === undefined ? '' : over[k] ?? ''} placeholder={cur || 'blank'} aria-label={k}

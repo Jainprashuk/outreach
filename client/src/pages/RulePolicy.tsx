@@ -85,9 +85,17 @@ export default function RulePolicy() {
               <div className="rx-head-main">
                 {readOnly
                   ? <div className="rx-hint">Built in and read-only — Duplicate it to make changes. Improvements to Default reach every platform that uses it.</div>
-                  : <input className="rx-title-in" aria-label="Policy name" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />}
-                {!readOnly && <input aria-label="Description" placeholder="What this policy is for (optional)" value={draft.description}
-                  onChange={e => setDraft({ ...draft, description: e.target.value })} style={{ maxWidth: 520 }} />}
+                  : (
+                    <div className="rx-fields">
+                      <label className="form-label">Name
+                        <input type="text" className="rx-title-in" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+                      </label>
+                      <label className="form-label">Description
+                        <input type="text" placeholder="What this policy is for (optional)" value={draft.description}
+                          onChange={e => setDraft({ ...draft, description: e.target.value })} />
+                      </label>
+                    </div>
+                  )}
                 <div className="rx-chips">
                   {saved?.version && !readOnly && <span className="rx-chip">Version {saved.version}{dirty ? ' · unsaved changes' : ''}</span>}
                   {used.length

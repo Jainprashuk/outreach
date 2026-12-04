@@ -7,8 +7,10 @@ import {
   type PlatformId, type ScoringPlatform, type ScoringPolicy,
   assignScoringPolicyApi, createScoringPolicyApi, scoringPoliciesApi,
 } from '../lib/api';
-import { PLATFORM_LABEL, SENDS_LABEL } from '../components/rules/ruleText';
+import { PLATFORM_LABEL } from '../components/rules/ruleText';
 import '../styles/rules.css';
+
+const DATA_LABEL = { description: 'Description', salary: 'Salary', experience: 'Experience range', posted: 'Posting date' } as const;
 
 // The Rule engine: scoring policies, and which platform uses which. A policy
 // is a set of scoring rules plus the bar for auto-approve; open one to edit
@@ -80,10 +82,14 @@ export default function RuleEngine() {
               </div>
               <div className="rx-scroll">
                 <table className="rx-table">
-                  <thead><tr><th>Platform</th><th>Policy</th><th>Data it doesn't send</th></tr></thead>
+                  <thead><tr><th>Platform</th><th>Policy</th><th>Data it sends</th></tr></thead>
                   <tbody>
                     {platforms.map(pl => {
-                      const gaps = (Object.keys(pl.sends) as Array<keyof typeof pl.sends>).filter(k => !pl.sends[k]);
+                      // Title, company and skills/tags come from every platform; the rest depend on the site.
+                      const points: Array<[string, boolean]> = [
+                        ['Title', true], ['Company', true], ['Skills / tags', true],
+                        ...(['description', 'salary', 'experience', 'posted'] as const).map(k => [DATA_LABEL[k], pl.sends[k]] as [string, boolean]),
+                      ];
                       return (
                         <tr key={pl.id}>
                           <td style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{pl.label}</td>
@@ -92,7 +98,15 @@ export default function RuleEngine() {
                               {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                             </select>
                           </td>
-                          <td className="rx-hint">{gaps.length ? gaps.map(g => SENDS_LABEL[g]).join(', ') : 'Sends everything the rules use'}</td>
+                          <td>
+                            <span className="rx-chips">
+                              {points.map(([name, sent]) => (
+                                <span key={name} className={`rx-chip${sent ? ' good' : ' off'}`} title={sent ? `${pl.label} sends this` : `${pl.label} doesn't send this — rules that need it are skipped`}>
+                                  <i className={`ti ${sent ? 'ti-check' : 'ti-x'}`} />{name}
+                                </span>
+                              ))}
+                            </span>
+                          </td>
                         </tr>
                       );
                     })}

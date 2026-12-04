@@ -13,7 +13,7 @@ const Settings = require('../models/Settings');
 const { dueSlot, nextSlot, upcomingSlots, slotsOf, startOfDayIn, parseTime, MAX_SLOTS } = require('../lib/naukriSchedule');
 const { resolveAnswer, matchable, STARTER_RULES, similarRules } = require('../lib/naukriAnswers');
 const { scoreJob } = require('../lib/jobScore/engine');
-const { policyFor, minScoreFor, scoringCtx } = require('../lib/jobScore/resolve');
+const { policyFor, scoringCtx } = require('../lib/jobScore/resolve');
 // Called through the module object (naukriDraft.draftAnswer), not a
 // destructured copy, so the end-to-end test can swap in a scripted AI.
 const naukriDraft = require('../lib/naukriDraft');
@@ -811,7 +811,7 @@ async function policyView(userId, config, platformIn) {
   const policy = await policyFor(userId, config, platformIn);
   return {
     id: policy.id, name: policy.name, builtin: !!policy.builtin, version: policy.version,
-    autoApproveMinScore: minScoreFor(policy, config, platformIn), minCoverage: policy.minCoverage ?? 0,
+    autoApproveMinScore: policy.autoApproveMinScore ?? 80, minCoverage: policy.minCoverage ?? 0,
   };
 }
 
@@ -1065,12 +1065,8 @@ router.patch('/config', async (req, res) => {
       if (a.maxPerRun !== undefined) site.apply.maxPerRun = num(a.maxPerRun, { min: 1, integer: true }) ?? site.apply.maxPerRun;
       if (a.maxPerDay !== undefined) site.apply.maxPerDay = num(a.maxPerDay, { min: 1, integer: true }) ?? site.apply.maxPerDay;
       if (a.autoApproveEnabled !== undefined) site.apply.autoApproveEnabled = !!a.autoApproveEnabled;
-      // The minimum score now belongs to the scoring policy (Rule engine). This
-      // old field is still accepted for one release, from clients that have
-      // not reloaded, and only counts while the platform is on Default
-      // (lib/jobScore/resolve.js minScoreFor) until
-      // scripts/migrate-scoring-policies.js moves it into a policy.
-      if (a.autoApproveMinScore !== undefined) site.apply.autoApproveMinScore = num(a.autoApproveMinScore, { min: 50, max: 100, integer: true }) ?? 80;
+      // The minimum score for auto-approve belongs to the platform's scoring
+      // policy (Rule engine), not to these apply settings.
       if (a.delayMinMs !== undefined) site.apply.delayMinMs = num(a.delayMinMs, { min: 500, max: 60000, integer: true });
       if (a.delayMaxMs !== undefined) site.apply.delayMaxMs = num(a.delayMaxMs, { min: 500, max: 60000, integer: true });
       if (a.coverNote !== undefined) site.apply.coverNote = str(a.coverNote, 4000);
@@ -2811,7 +2807,7 @@ router.post('/ingest', async (req, res) => {
     const policy = await policyFor(req.userId, fullConfig, platform);
     const scoredBy = { policyId: policy.id, name: policy.name, version: policy.version };
     const auto = site.apply.autoApproveEnabled && !site.safety.pauseAll;
-    const minScore = minScoreFor(policy, fullConfig, platform);
+    const minScore = policy.autoApproveMinScore ?? 80;
     const minCoverage = policy.minCoverage ?? 0;
     let autoBlockedByRule = 0, autoLowCoverage = 0;
     const dupRule = fullConfig.duplicates || {};

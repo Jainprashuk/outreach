@@ -38,7 +38,7 @@ export default function ApplyCard({ config, onSaved }: {
   const [policy, setPolicy] = useState(config.scoringPolicy || null);
   const [policies, setPolicies] = useState<ScoringPolicy[]>([]);
   useEffect(() => { scoringPoliciesApi().then(r => setPolicies(r.policies)).catch(() => {}); }, []);
-  const minScore = policy?.autoApproveMinScore ?? a.autoApproveMinScore;
+  const minScore = policy?.autoApproveMinScore ?? 80;
   const choosePolicy = async (policyId: string) => {
     setBusy(true); setMsg('');
     try {

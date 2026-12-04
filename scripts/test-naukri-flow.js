@@ -90,11 +90,16 @@ async function main() {
 
   try {
     console.log('\nsetup');
+    // Auto-approve's minimum score lives on the platform's scoring policy.
+    const lowBar = async (min) => String((await require('../models/ScoringPolicy').create({
+      userId, ...(({ id, builtin, ...p }) => p)(require('../lib/jobScore/defaults').defaultPolicyCopy()), name: `Test · auto at ${min}`, autoApproveMinScore: min,
+    }))._id);
     await call('PATCH', '/config', {
+      scoringPolicyId: await lowBar(60),
       searches: [{ keywords: 'backend engineer', location: 'bangalore' }],
       profile: { skills: ['node', 'mongodb', 'express'], totalExperienceMonths: 60, expectedCtcLpa: 10 },
       filters: { maxPostedAgeDays: 30 },
-      apply: { autoApproveEnabled: true, autoApproveMinScore: 60, maxPerRun: 20, maxPerDay: 50 },
+      apply: { autoApproveEnabled: true, maxPerRun: 20, maxPerDay: 50 },
       worker: { pollSeconds: 45 },
     });
     ok('pollSeconds comes back on claim', (await call('POST', '/claim', { host: 'test' })).pollSeconds === 45);
@@ -574,7 +579,7 @@ async function main() {
     server.close();
     try { fsx.rmSync(OUTBOX_FILE, { force: true }); if (savedOutbox) fsx.writeFileSync(OUTBOX_FILE, savedOutbox); } catch (_) {}
     const db = mongoose.connection.db;
-    for (const c of ['naukrijobs', 'naukriruns', 'naukriconfigs', 'naukriworkers', 'notifications', 'issues', 'settings']) {
+    for (const c of ['naukrijobs', 'naukriruns', 'naukriconfigs', 'naukriworkers', 'notifications', 'issues', 'settings', 'scoringpolicies']) {
       await db.collection(c).deleteMany({ userId }).catch(() => {});
     }
     await mongoose.disconnect();

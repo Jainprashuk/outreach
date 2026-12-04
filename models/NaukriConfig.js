@@ -155,7 +155,6 @@ const siteSchemaFor = (id) => new mongoose.Schema({
     maxPerRun: { type: Number, default: 5, min: 1 },
     maxPerDay: { type: Number, default: 15, min: 1 },
     autoApproveEnabled:  { type: Boolean, default: false },
-    autoApproveMinScore: { type: Number, default: 80 },
     delayMinMs: { type: Number, default: 2000, min: 500 },
     delayMaxMs: { type: Number, default: 5000, min: 500 },
     coverNote:  { type: String, default: '' },
@@ -333,7 +332,6 @@ const naukriConfigSchema = new mongoose.Schema({
     // click. Everything else in this file is a preference; this is the safety
     // story.
     autoApproveEnabled:  { type: Boolean, default: false },
-    autoApproveMinScore: { type: Number, default: 80 },
     delayMinMs: { type: Number, default: 1500, min: 500 },
     delayMaxMs: { type: Number, default: 4000, min: 500 },
     coverNote:  { type: String, default: '' },

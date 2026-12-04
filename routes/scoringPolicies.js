@@ -10,7 +10,7 @@ const NaukriJob = require('../models/NaukriJob');
 const { scoreJob } = require('../lib/jobScore/engine');
 const { cleanPolicy } = require('../lib/jobScore/validate');
 const { DEFAULT_ID, DEFAULT_POLICY, defaultPolicyCopy } = require('../lib/jobScore/defaults');
-const { policyFor, assignedId, minScoreFor, scoringCtx, shape } = require('../lib/jobScore/resolve');
+const { assignedId, scoringCtx, shape } = require('../lib/jobScore/resolve');
 const { PLATFORMS, PLATFORM_IDS, isPlatform, siteOf, labelOf, platformQuery } = require('../lib/platforms');
 const { dupesFor, blocksAuto } = require('../lib/jobDupes');
 
@@ -81,7 +81,7 @@ router.post('/', async (req, res) => {
     const { policy, errors } = cleanPolicy({
       ...source,
       name: body.name || (body.from ? `${source.name} copy` : 'New policy'),
-      description: body.from ? `Copy of ${source.name}.` : (body.description ?? source.description),
+      description: body.from ? `Copy of ${source.name}.` : (body.description ?? 'Starts from the Default rules.'),
     });
     if (errors.length) return res.status(400).json({ error: errors[0], errors });
     policy.name = await freeName(req.userId, policy.name);
@@ -216,7 +216,7 @@ router.post('/simulate', async (req, res) => {
     const result = scoreJob(job, scoringCtx(config, platform), policy);
 
     const site = siteOf(config, platform);
-    const minScore = policy.builtin ? minScoreFor(policy, config, platform) : (policy.autoApproveMinScore ?? 80);
+    const minScore = policy.autoApproveMinScore ?? 80;
     const minCoverage = policy.minCoverage ?? 0;
     const dupRule = config.duplicates || {};
     let duplicate = false;

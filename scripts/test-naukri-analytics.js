@@ -101,7 +101,7 @@ async function main() {
   ]);
   await NaukriConfig.collection.insertOne({
     userId: me, schedule: { timezone: 'Asia/Kolkata' },
-    apply: { maxPerDay: 25, autoApproveEnabled: true, autoApproveMinScore: 80 }, inboxTidy: { enabled: true },
+    apply: { maxPerDay: 25, autoApproveEnabled: true }, inboxTidy: { enabled: true },
     answers: [{ pattern: 'notice', answer: '30', origin: 'you' }, { pattern: 'ctc', answer: '10', origin: 'auto' }],
     drafts: [{ question: 'a', status: 'ready' }, { question: 'b', status: 'unknown' }, { question: 'c', status: 'ignored' }],
   });
