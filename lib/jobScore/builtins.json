@@ -7,7 +7,7 @@
       "cutshort"
     ],
     "description": "Grades title, skills, experience and freshness (always sent); treats pay and seniority as hard bonuses/blocks so undisclosed pay can't inflate scores.",
-    "version": 1,
+    "version": 2,
     "autoApproveMinScore": 65,
     "minCoverage": 90,
     "rules": [
@@ -21,7 +21,7 @@
         "params": {
           "recommendedFloorPct": 25,
           "recruiterPct": 100,
-          "terms": "",
+          "terms": "frontend, front end, ui developer, ui engineer, react, react.js, reactjs, next.js, nextjs, angular, typescript, web developer, backend, back end, node, node.js, nodejs, python, django, full stack, fullstack, mern, software engineer, software engineers, software developer, software development engineer, sde, product engineer, application developer",
           "useSearches": true
         }
       },
