@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme';
 import { useSession } from '../context/SessionContext';
 import { useInterviews } from '../context/InterviewContext';
+import { reminderCount } from '../lib/interviews';
 import { useActionQueue } from '../context/ActionQueueContext';
 import SendJobWidget from './SendJobWidget';
 import ActionCenter from './ActionCenter';
@@ -77,9 +78,9 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
   useEffect(() => {
     try { localStorage.setItem('outreach-nav-others', othersOpen ? 'open' : 'closed'); } catch { /* private mode */ }
   }, [othersOpen]);
-  // Everything the reminder popup would nag about, surfaced permanently in the rail
-  // so a dismissed popup doesn't mean a forgotten interview.
-  const needsAttention = reminders.soon.length + reminders.stale.length;
+  // Everything on the Interviews "Needs action" tab, surfaced permanently in the
+  // rail — the popup is once a day, the badge is always there.
+  const needsAttention = reminderCount(reminders);
   const needsYou = actionQueue.counts['needs-you'];
 
   const close = () => setMenuOpen(false);
@@ -115,7 +116,7 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
       {item('/leads', 'ti-target-arrow', 'Leads', 'Hiring posts collected from LinkedIn, with recruiters’ emails and apply links. Move the good ones to outreach.')}
       {item('/contacts', 'ti-users', 'Contacts', 'Everyone in your outreach. Search and filter by status, edit details, or pick people to email.')}
       {item('/interviews', 'ti-user-check', 'Interviews', 'People who got back to you, and the interviews in progress — stages, dates and reminders.',
-        { badge: needsAttention, badgeTitle: 'Upcoming interviews or follow-ups due' })}
+        { badge: needsAttention, badgeTitle: 'Interviews coming up, waiting for an outcome, or due a follow-up' })}
       {item('/campaigns', 'ti-calendar-repeat', 'Campaigns', 'Hands-off sending: give it a list and it emails a set number of people a day for you.')}
 
       <button type="button" className={`nav-item nav-group${inOthers && !othersOpen ? ' has-active' : ''}`}

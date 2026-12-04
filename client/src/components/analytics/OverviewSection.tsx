@@ -3,7 +3,7 @@
 // Each area's own tab has the detail; every row here leads to it.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { isStale, isTerminal } from '../../lib/interviews';
+import { isFollowUpDue, isTerminal } from '../../lib/interviews';
 import { pct } from '../../lib/analytics';
 import {
   actionCenterSummaryApi, discoverAnalyticsApi, naukriAnalyticsApi,
@@ -36,7 +36,7 @@ export default function OverviewSection({ S, interviews, go, refreshToken, chart
   const now = Date.now();
   const live = interviews.filter(iv => !isTerminal(iv));
   const soon = live.filter(iv => iv.interviewAt && new Date(iv.interviewAt).getTime() >= now && new Date(iv.interviewAt).getTime() < now + 7 * 864e5);
-  const stale = live.filter(iv => isStale(iv, now));
+  const stale = live.filter(iv => isFollowUpDue(iv, now));
   const needsYou = S.queue?.buckets['needs-you'] || 0;
   const positive = (S.replyTypes || []).filter(r => r.k === 'reviewing' || r.k === 'resume-requested').reduce((n, r) => n + r.n, 0);
 
@@ -46,7 +46,7 @@ export default function OverviewSection({ S, interviews, go, refreshToken, chart
   if (soon.length) attn.push({ tone: 'info', icon: 'ti-calendar-event', to: '/interviews', cta: 'Open Interviews',
     text: <><strong>{soon.length} interview{soon.length === 1 ? '' : 's'} in the next 7 days</strong></> });
   if (stale.length) attn.push({ tone: 'warn', icon: 'ti-hourglass', to: '/interviews', cta: 'Open Interviews',
-    text: <><strong>{stale.length} interview{stale.length === 1 ? ' has' : 's have'} gone quiet</strong> — no activity for 3+ days</> });
+    text: <><strong>{stale.length} interview{stale.length === 1 ? ' has' : 's have'} gone quiet</strong> — no update in longer than their stage usually takes</> });
   if (S.due) attn.push({ tone: 'info', icon: 'ti-repeat', to: '/contacts', cta: 'Open Contacts',
     text: <><strong>{S.due} contact{S.due === 1 ? ' is' : 's are'} due a follow-up</strong> — emailed 3+ days ago, no reply</> });
   if (ac?.failed) attn.push({ tone: 'bad', icon: 'ti-mail-x', to: '/contacts', cta: 'Open Contacts',

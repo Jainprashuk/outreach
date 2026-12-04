@@ -655,7 +655,7 @@ export type InterviewStatus =
   | 'initial-discussion' | 'assignment' | 'asked-to-schedule' | 'scheduled'
   | 'in-process' | 'selected' | 'rejected';
 
-export type InterviewSource = 'contact' | 'lead' | 'manual';
+export type InterviewSource = 'contact' | 'lead' | 'job' | 'manual';
 export type InterviewMode = '' | 'call' | 'video' | 'onsite';
 export type WorkMode = '' | 'remote' | 'hybrid' | 'onsite';
 export type InterviewFileKind = 'cv' | 'jd';
@@ -693,6 +693,8 @@ export interface Interview {
   statusHistory?: StatusHistoryEntry[];
   /** Bumped by every status change, edit, upload or explicit follow-up. */
   lastActivityAt: string;
+  /** "Remind me to follow up on…" — overrides the per-stage default when set. */
+  remindAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -729,10 +731,29 @@ export async function createInterviewApi(body: InterviewPatch): Promise<Intervie
 export const updateInterviewApi = (id: string, patch: InterviewPatch) =>
   apiFetch<Interview>(`/api/interviews/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
 
-export const markInterviewFollowedUpApi = (id: string, note?: string) =>
+/** `days` (3/7/14) sets the next reminder; omitted, the stage's default applies. */
+export const markInterviewFollowedUpApi = (id: string, note?: string, days?: number) =>
   apiFetch<Interview>(`/api/interviews/${id}/followed-up`, {
-    method: 'POST', body: JSON.stringify({ note }),
+    method: 'POST', body: JSON.stringify({ note, days }),
   });
+
+/** An applied job where the job site says a recruiter shortlisted or contacted you. */
+export interface InterviewSuggestion {
+  jobId: string;
+  title: string;
+  company: string;
+  platform: string;
+  url: string;
+  stage: 'shortlisted' | 'contacted';
+  stageAt: string | null;
+  siteText: string;
+}
+
+export const loadInterviewSuggestionsApi = () =>
+  apiFetch<InterviewSuggestion[]>('/api/interviews/suggestions');
+
+export const dismissInterviewSuggestionApi = (jobId: string) =>
+  apiFetch<{ ok: boolean }>(`/api/interviews/suggestions/${jobId}/dismiss`, { method: 'POST' });
 
 export const deleteInterviewApi = (id: string) =>
   apiFetch<{ ok: boolean }>(`/api/interviews/${id}`, { method: 'DELETE' });

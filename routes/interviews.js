@@ -4,6 +4,8 @@ const Interview = require('../models/Interview');
 const { INTERVIEW_STATUSES } = require('../models/Interview');
 const Contact = require('../models/Contact');
 const Lead = require('../models/Lead');
+const NaukriJob = require('../models/NaukriJob');
+const SuggestionDismissal = require('../models/SuggestionDismissal');
 const { withdrawFromOutreach } = require('../lib/interviewGuard');
 
 const router = express.Router();
@@ -16,6 +18,51 @@ const NO_BINARIES = { 'cv.data': 0, 'jd.data': 0 };
 
 const normText  = (s) => String(s == null ? '' : s).trim().replace(/\s+/g, ' ');
 const normEmail = (e) => String(e || '').trim().toLowerCase();
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SOURCE_TYPES = ['contact', 'lead', 'job', 'manual'];
+// A job you actually sent an application for (same set as routes/naukri.js).
+const SENT_STATUSES = ['applied', 'in-review', 'interviewing', 'offer', 'rejected'];
+// Job statuses an interview may move to 'interviewing' — never downgrade an offer
+// or resurrect a rejection you set yourself.
+const PRE_INTERVIEW = ['applied', 'in-review', 'interviewing'];
+const FOLLOW_UP_CHOICES = [3, 7, 14];
+// Mirrors FOLLOW_UP_DAYS in client/src/lib/interviews.ts — used only for the
+// history note when "Followed up" is clicked without picking a number of days.
+const DEFAULT_FOLLOW_UP_DAYS = {
+  'initial-discussion': 4, assignment: 5, 'asked-to-schedule': 3, scheduled: 3, 'in-process': 5,
+};
+const suggestionKey = (jobId) => `iv-job:${jobId}`;
+
+// The job site's latest words for this application, newest first.
+const latestSiteText = (job) => {
+  const tl = (job.naukriTimeline || []).slice().sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+  return (tl[0] && tl[0].value) || '';
+};
+
+// Best first guess at the interview stage from what the job site said. Only a
+// starting point — the record opens straight after, and you can change it.
+const stageFromSiteText = (text) => {
+  const t = String(text || '');
+  if (/assessment|assignment|test|coding|challenge/i.test(t)) return 'assignment';
+  if (/interview/i.test(t)) return 'asked-to-schedule';
+  return 'initial-discussion';
+};
+
+// Everything we already know about an applied job, as Interview fields. The
+// person is the recruiter the platform showed (if any) — otherwise a stand-in
+// name, since the person who calls is usually not known in advance.
+const seedFromJob = (job) => {
+  const r = (job.recruiters || []).find(x => x && x.name) || (job.recruiters || []).find(x => x && x.email) || null;
+  const company = normText(job.company);
+  return {
+    name: normText(r && r.name) || `${company || 'Company'} recruiter`,
+    email: normEmail(r && r.email),
+    company,
+    role: normText(job.title),
+    notes: job.url ? `Job posting: ${job.url}` : '',
+  };
+};
 
 // CVs are documents. JDs arrive however HR felt like sending them — a PDF, a
 // Word file, a pasted-and-saved text file, or a screenshot of a job board.
@@ -46,19 +93,19 @@ const EDITABLE = [
   'name', 'email', 'phone', 'company', 'role',
   'interviewAt', 'round', 'mode', 'meetingLink',
   'expectedCtc', 'offeredCtc', 'noticePeriod', 'location', 'workMode',
-  'notes', 'rejectionReason',
+  'notes', 'rejectionReason', 'remindAt',
 ];
 
 const pickPatch = (src) => {
   const patch = {};
   for (const key of EDITABLE) {
     if (src[key] === undefined) continue;
-    if (key === 'interviewAt') {
+    if (key === 'interviewAt' || key === 'remindAt') {
       // '' clears the date; anything unparseable is rejected rather than stored
-      // as Invalid Date, which would silently break the day-of reminder.
+      // as Invalid Date, which would silently break the reminders.
       if (!src[key]) { patch[key] = null; continue; }
       const d = new Date(src[key]);
-      if (Number.isNaN(d.getTime())) throw new Error('interviewAt is not a valid date');
+      if (Number.isNaN(d.getTime())) throw new Error(`${key} is not a valid date`);
       patch[key] = d;
       continue;
     }
@@ -85,7 +132,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const body = req.body || {};
-    const sourceType = ['contact', 'lead', 'manual'].includes(body.sourceType) ? body.sourceType : 'manual';
+    const sourceType = SOURCE_TYPES.includes(body.sourceType) ? body.sourceType : 'manual';
     const sourceId = sourceType === 'manual' ? null : (body.sourceId ? String(body.sourceId) : null);
 
     if (sourceType !== 'manual' && !sourceId) {
@@ -104,6 +151,7 @@ router.post('/', async (req, res) => {
     // Seed from the source so the form opens pre-filled. Anything the client
     // sent explicitly wins, because the move dialog lets you correct it first.
     let seed = {};
+    let job = null;
     if (sourceType === 'contact' && sourceId) {
       const c = await Contact.findOne({ _id: sourceId, userId: req.userId }).lean();
       if (!c) return res.status(404).json({ error: 'Contact not found' });
@@ -112,14 +160,23 @@ router.post('/', async (req, res) => {
       const l = await Lead.findOne({ _id: sourceId, userId: req.userId }).lean();
       if (!l) return res.status(404).json({ error: 'Lead not found' });
       seed = { name: l.authorName, email: l.email || '', company: l.company, role: l.role };
+    } else if (sourceType === 'job' && sourceId) {
+      job = await NaukriJob.findOne({ _id: sourceId, userId: req.userId },
+        { title: 1, company: 1, url: 1, platform: 1, recruiters: 1, naukriTimeline: 1, applyStatus: 1 }).lean();
+      if (!job) return res.status(404).json({ error: 'Job not found' });
+      seed = seedFromJob(job);
     }
 
     const patch = pickPatch(body);
     const name = normText(patch.name || seed.name);
     if (!name) return res.status(400).json({ error: 'A name is required' });
 
-    const status = INTERVIEW_STATUSES.includes(body.status) ? body.status : 'initial-discussion';
+    const status = INTERVIEW_STATUSES.includes(body.status) ? body.status
+      : job ? stageFromSiteText(latestSiteText(job)) : 'initial-discussion';
     const now = new Date();
+    const defaultNote = job
+      ? `Moved from ${job.platform || 'naukri'} job${latestSiteText(job) ? ` — site said "${normText(latestSiteText(job)).slice(0, 80)}"` : ''}`
+      : 'Moved to interviews';
 
     const doc = await Interview.create({
       userId: req.userId,
@@ -131,8 +188,13 @@ router.post('/', async (req, res) => {
       sourceId,
       status,
       lastActivityAt: now,
-      statusHistory: [{ status, changedAt: now, note: normText(body.note) || 'Moved to interviews' }],
+      statusHistory: [{ status, changedAt: now, note: normText(body.note) || defaultNote }],
     });
+
+    // The job's own funnel follows: it's an interview now.
+    if (job && PRE_INTERVIEW.includes(job.applyStatus)) {
+      await NaukriJob.updateOne({ _id: job._id, userId: req.userId }, { $set: { applyStatus: 'interviewing' } });
+    }
 
     // Outreach stops here. Anything already queued for this person is retired
     // now; the Inngest workers re-check the pipeline at send time too, so a job
@@ -177,6 +239,9 @@ router.patch('/:id', async (req, res) => {
 
     if (statusChanged) {
       op.$set.status = body.status;
+      // A new stage has its own follow-up default — unless this same request
+      // picked a date explicitly.
+      if (patch.remindAt === undefined) op.$set.remindAt = null;
       // The reason is captured on the same request that sets 'rejected', so the
       // note on the history entry explains the move rather than repeating it.
       const reason = body.rejectionReason !== undefined
@@ -194,9 +259,69 @@ router.patch('/:id', async (req, res) => {
     const updated = await Interview.findOneAndUpdate({ _id: req.params.id, userId: req.userId }, op, {
       returnDocument: 'after', projection: NO_BINARIES,
     });
+
+    // A job-sourced interview carries its verdict back to the job's funnel.
+    if (statusChanged && prev.sourceType === 'job' && prev.sourceId) {
+      const jobStatus = body.status === 'selected' ? 'offer' : body.status === 'rejected' ? 'rejected' : 'interviewing';
+      await NaukriJob.updateOne(
+        { _id: prev.sourceId, userId: req.userId, applyStatus: { $in: SENT_STATUSES } },
+        { $set: { applyStatus: jobStatus } },
+      ).catch(err => console.error('interview → job sync failed:', err.message));
+    }
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// GET /api/interviews/suggestions — applied jobs where the job site says a
+// recruiter shortlisted or contacted you in the last 30 days, not yet tracked
+// and not dismissed. Never auto-created: site wording is too loose for that.
+router.get('/suggestions', async (req, res) => {
+  try {
+    const since = new Date(Date.now() - 30 * DAY_MS);
+    const [jobs, tracked, dismissed] = await Promise.all([
+      NaukriJob.find(
+        { userId: req.userId, applyStatus: { $in: SENT_STATUSES.filter(s => s !== 'rejected' && s !== 'offer') },
+          naukriStage: { $in: ['shortlisted', 'contacted'] }, naukriStageAt: { $gte: since } },
+        { title: 1, company: 1, platform: 1, url: 1, naukriStage: 1, naukriStageAt: 1, naukriTimeline: 1 },
+      ).sort({ naukriStageAt: -1 }).limit(100).lean(),
+      Interview.find({ userId: req.userId, sourceType: 'job', ...BASE_FILTER }, { sourceId: 1 }).lean(),
+      SuggestionDismissal.find({ userId: req.userId, key: /^iv-job:/, until: { $gt: new Date() } }, { key: 1 }).lean(),
+    ]);
+    const skip = new Set([
+      ...tracked.map(t => suggestionKey(t.sourceId)),
+      ...dismissed.map(d => d.key),
+    ]);
+    res.json(jobs.filter(j => !skip.has(suggestionKey(j._id))).map(j => ({
+      jobId: String(j._id),
+      title: j.title || '',
+      company: j.company || '',
+      platform: j.platform || 'naukri',
+      url: j.url || '',
+      stage: j.naukriStage,
+      stageAt: j.naukriStageAt,
+      siteText: latestSiteText(j),
+    })));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/interviews/suggestions/:jobId/dismiss — "Not an interview". Hidden
+// for good (10 years); the job itself is untouched.
+router.post('/suggestions/:jobId/dismiss', async (req, res) => {
+  try {
+    const key = suggestionKey(String(req.params.jobId));
+    const until = new Date(Date.now() + 3650 * DAY_MS);
+    await SuggestionDismissal.updateOne(
+      { userId: req.userId, key },
+      { $set: { until }, $setOnInsert: { userId: req.userId, key } },
+      { upsert: true },
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -204,12 +329,19 @@ router.patch('/:id', async (req, res) => {
 // Bumps the clock without pretending the status moved.
 router.post('/:id/followed-up', async (req, res) => {
   try {
+    const body = req.body || {};
     const now = new Date();
+    const days = FOLLOW_UP_CHOICES.includes(Number(body.days)) ? Number(body.days) : null;
+    const current = await Interview.findOne({ _id: req.params.id, userId: req.userId, ...BASE_FILTER }, { status: 1 }).lean();
+    if (!current) return res.status(404).json({ error: 'Interview not found' });
+    const nextIn = days || DEFAULT_FOLLOW_UP_DAYS[current.status] || 3;
     const updated = await Interview.findOneAndUpdate(
       { _id: req.params.id, userId: req.userId, ...BASE_FILTER },
       {
-        $set: { lastActivityAt: now },
-        $push: { statusHistory: { status: 'followed-up', changedAt: now, note: normText((req.body || {}).note) || 'Followed up' } },
+        // No days picked → remindAt null, so the stage default (counted from
+        // lastActivityAt = now) applies.
+        $set: { lastActivityAt: now, remindAt: days ? new Date(now.getTime() + days * DAY_MS) : null },
+        $push: { statusHistory: { status: 'followed-up', changedAt: now, note: normText(body.note) || `Followed up · next reminder in ${nextIn}d` } },
       },
       { returnDocument: 'after', projection: NO_BINARIES },
     );

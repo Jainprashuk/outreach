@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
-import MoveToInterviewModal, { type InterviewSeed } from '../components/MoveToInterviewModal';
 import { FitBadge } from '../components/naukri/ReviewQueue';
 import SelectionBar from '../components/naukri/SelectionBar';
 import { Empty, Muted } from '../components/naukri/ui';
@@ -14,6 +13,8 @@ import { useFindPeople } from '../components/naukri/useFindPeople';
 import { Skeleton } from '../components/Skeleton';
 import { RefreshBar, Refreshing } from '../components/RefreshBar';
 import { useToast } from '../context/ToastContext';
+import { useInterviews } from '../context/InterviewContext';
+import { INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS } from '../lib/interviews';
 import { useSession } from '../context/SessionContext';
 import {
   addSharedJobsApi, bulkNaukriJobsApi, companyStatusApi, sharedJobKeysApi, sharedJobsApi, type SharedJob, decideNaukriJobsApi, listNaukriJobsApi, lookupCompanyApi, recruitersToDiscoverApi, updateNaukriJobApi, findRecruiterLinkedinApi, fetchJobRecruitersApi, backfillRecruitersApi,
@@ -323,7 +324,7 @@ export default function Jobs() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [outreach, setOutreach] = useState<Record<string, CompanyOutreach>>({});
-  const [interviewSeed, setInterviewSeed] = useState<{ seed: InterviewSeed; job: NaukriJob } | null>(null);
+  const interviews = useInterviews();
 
   // Debounce the search box.
   useEffect(() => { const t = setTimeout(() => { setQuery(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
@@ -385,6 +386,37 @@ export default function Jobs() {
     } finally { setBusy(false); }
   };
 
+  // One click, no form: the server fills company, role and (when the site showed
+  // one) the recruiter from the job, and marks the job "interviewing". The record
+  // opens so you can add a date or a phone number only if you want to.
+  const moveToInterview = async (j: NaukriJob) => {
+    setBusy(true);
+    try {
+      const { interview, existed } = await interviews.trackJob(j.id);
+      toast(existed ? 'Already in Interviews — opening it' : `${j.company || 'Job'} moved to Interviews`, 'success');
+      await refresh();
+      navigate(`/interviews?open=${interview.id}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'That did not work', 'error');
+    } finally { setBusy(false); }
+  };
+
+  // "Recruiter contacted you · 2d ago" — what the job site last said, when it
+  // looks like a recruiter responded and the job isn't in Interviews yet.
+  const respondedHint = (j: NaukriJob) => {
+    if (j.naukriStage !== 'shortlisted' && j.naukriStage !== 'contacted') return null;
+    const latest = (j.naukriTimeline || []).slice().sort((a, b) => +new Date(b.at || 0) - +new Date(a.at || 0))[0];
+    const text = latest?.value || (j.naukriStage === 'contacted' ? 'Recruiter contacted you' : 'Shortlisted');
+    const at = j.naukriStageAt ? Math.floor((Date.now() - new Date(j.naukriStageAt).getTime()) / 86400000) : null;
+    const when = at === null ? '' : at <= 0 ? ' · today' : at === 1 ? ' · yesterday' : ` · ${at}d ago`;
+    return (
+      <span style={{ fontSize: 11, color: 'var(--amber)', fontStyle: 'italic', alignSelf: 'center' }}
+        title="The job site says a recruiter responded — move it to Interviews if it's going somewhere">
+        <i className="ti ti-sparkles" /> {text}{when}
+      </span>
+    );
+  };
+
   const ids = jobs.map(j => j.id);
   const sel = [...selected];
   const pages = Math.max(1, Math.ceil(total / PAGE));
@@ -424,16 +456,31 @@ export default function Jobs() {
         onClick={() => act(() => bulkNaukriJobsApi([j.id], 'requeue'), 'Put back in the queue')}>Requeue</button>
     );
     // applied: move through the funnel, or hand over to Interviews
+    const tracked = interviews.forSource('job', j.id);
     return (
       <>
+        {!tracked && respondedHint(j)}
         <select value={j.applyStatus} disabled={busy} style={{ width: 'auto', fontSize: 12 }} aria-label="Application status"
-          onChange={e => act(() => updateNaukriJobApi(j.id, { applyStatus: e.target.value as NaukriApplyStatus }), 'Status updated')}>
+          onChange={e => {
+            const next = e.target.value as NaukriApplyStatus;
+            // "interviewing" means it belongs in Interviews — same one click as the button.
+            if (next === 'interviewing' && !tracked) { moveToInterview(j); return; }
+            act(() => updateNaukriJobApi(j.id, { applyStatus: next }), 'Status updated');
+          }}>
           {FUNNEL.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
-        <button className="btn btn-xs" type="button"
-          onClick={() => setInterviewSeed({ seed: { sourceType: 'manual', name: '', company: j.company, role: j.title }, job: j })}>
-          <i className="ti ti-calendar-event" /> Move to interview
-        </button>
+        {tracked ? (
+          <button type="button" className={`badge ${INTERVIEW_BADGE_CLASS[tracked.status]}`}
+            style={{ border: 'none', cursor: 'pointer', font: 'inherit', fontSize: 11 }}
+            title="Open this interview" onClick={() => navigate(`/interviews?open=${tracked.id}`)}>
+            <i className="ti ti-user-check" /> In Interviews · {INTERVIEW_STATUS_LABELS[tracked.status]}
+          </button>
+        ) : (
+          <button className="btn btn-xs" type="button" disabled={busy} onClick={() => moveToInterview(j)}
+            title="Adds it to Interviews in one click — company, role and recruiter come from the job">
+            <i className="ti ti-calendar-event" /> Move to interview
+          </button>
+        )}
       </>
     );
   };
@@ -641,19 +688,6 @@ export default function Jobs() {
         </>
       )}
 
-      {interviewSeed && (
-        <MoveToInterviewModal
-          seed={interviewSeed.seed}
-          onClose={() => setInterviewSeed(null)}
-          onCreated={() => {
-            const j = interviewSeed.job;
-            setInterviewSeed(null);
-            if (j.applyStatus !== 'interviewing') {
-              act(() => updateNaukriJobApi(j.id, { applyStatus: 'interviewing' }), 'Marked interviewing');
-            }
-          }}
-        />
-      )}
     </Layout>
   );
 }

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Card, HBar } from '../AnalyticsCards';
 import InterviewFunnelCard from '../InterviewFunnelCard';
 import { cvar } from '../../lib/analytics';
-import { INTERVIEW_STATUS_LABELS, INTERVIEW_STATUS_ORDER, isStale, isTerminal } from '../../lib/interviews';
+import { INTERVIEW_STATUS_LABELS, INTERVIEW_STATUS_ORDER, isFollowUpDue, isTerminal } from '../../lib/interviews';
 import type { InterviewFunnel } from '../../lib/interviewAnalytics';
 import type { Interview, InterviewStatus } from '../../lib/api';
 
@@ -24,7 +24,7 @@ export default function InterviewsSection({ interviews, funnel, repliedCount }: 
   const rejected = interviews.filter(iv => iv.status === 'rejected').length;
   const upcoming = live.filter(iv => iv.interviewAt && new Date(iv.interviewAt).getTime() >= now - 3600e3)
     .sort((a, b) => +new Date(a.interviewAt!) - +new Date(b.interviewAt!));
-  const stale = live.filter(iv => isStale(iv, now));
+  const stale = live.filter(iv => isFollowUpDue(iv, now));
   const decided = selected + rejected;
 
   const byStage = INTERVIEW_STATUS_ORDER.map(s => ({ s, n: interviews.filter(iv => iv.status === s).length }));
@@ -33,7 +33,7 @@ export default function InterviewsSection({ interviews, funnel, repliedCount }: 
   const kpis = [
     { label: 'Interviews tracked', value: interviews.length, sub: `${live.length} still in play` },
     { label: 'Upcoming', value: upcoming.length, sub: upcoming[0] ? `next ${when(upcoming[0].interviewAt!)}` : 'nothing on the calendar' },
-    { label: 'Need a follow-up', value: stale.length, sub: 'no activity for 3+ days', cls: stale.length ? 'amber' : '' },
+    { label: 'Need a follow-up', value: stale.length, sub: 'quiet past their stage', cls: stale.length ? 'amber' : '' },
     { label: 'Selected', value: selected, sub: decided ? `${Math.round((selected / decided) * 100)}% of decided` : 'none decided yet', cls: selected ? 'green' : '' },
     { label: 'Rejected', value: rejected, sub: `${decided} decided in all` },
   ];
@@ -92,7 +92,7 @@ export default function InterviewsSection({ interviews, funnel, repliedCount }: 
             </table>
           )}
         </Card>
-        <Card title="Gone quiet" icon="ti-hourglass" sub="Still in play, nothing has happened for 3 days or more">
+        <Card title="Gone quiet" icon="ti-hourglass" sub="Still in play and quieter than their stage usually takes">
           {stale.length === 0 ? <div className="an-empty"><i className="ti ti-circle-check" />Everything is moving</div> : (
             <table className="an-table">
               <thead><tr><th>Who</th><th>Stage</th><th className="num">Quiet for</th></tr></thead>

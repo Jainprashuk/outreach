@@ -40,9 +40,11 @@ const interviewSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true, default: null },
   // ── Where this came from ──────────────────────────────────────────────────
   // 'manual' exists so an interview that arrived by phone, with no matching row
-  // in either store, can still be tracked.
-  sourceType: { type: String, enum: ['contact', 'lead', 'manual'], default: 'manual' },
-  sourceId:   { type: String, default: null },   // Contact._id or Lead._id
+  // in either store, can still be tracked. 'job' is an applied NaukriJob (any
+  // platform) — the one place the link is two-way: the job's applyStatus follows
+  // this record (interviewing → offer / rejected), see routes/interviews.js.
+  sourceType: { type: String, enum: ['contact', 'lead', 'job', 'manual'], default: 'manual' },
+  sourceId:   { type: String, default: null },   // Contact._id, Lead._id or NaukriJob._id
 
   // ── Who ───────────────────────────────────────────────────────────────────
   // Copied from the source on create, then freely overridable here. HR often
@@ -86,9 +88,14 @@ const interviewSchema = new mongoose.Schema({
   }],
 
   // Every meaningful touch stamps this: status change, field edit, attachment
-  // upload, or an explicit "I followed up" click. The 3-day stale sweep reads
-  // ONLY this field, so a pure re-read of the record never resets the clock.
+  // upload, or an explicit "I followed up" click. The follow-up rule reads
+  // this (plus remindAt), never updatedAt, so a pure re-read of the record never resets the clock.
   lastActivityAt: { type: Date, default: Date.now },
+
+  // "Remind me to follow up on…". Set by "Followed up" (3/7/14 days) or by hand;
+  // when set it replaces the per-stage default in the client's follow-up rule.
+  // A status change clears it, so the new stage's own default takes over.
+  remindAt: { type: Date, default: null },
 
   deleted:   { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },

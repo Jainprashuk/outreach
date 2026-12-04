@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import Avatar from './Avatar';
 import { Field, muted } from './DetailFields';
+import { FollowUpButton, OutcomeButtons } from './OutcomeButtons';
 import { useInterviews } from '../context/InterviewContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -11,8 +12,8 @@ import {
 } from '../lib/api';
 import {
   daysSinceActivity, formatBytes, fromLocalInputValue, historyBadgeClass, historyLabel,
-  INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS, INTERVIEW_STATUS_ORDER, isStale,
-  MODE_LABELS, STALE_DAYS, toLocalInputValue, whenLabel, WORK_MODE_LABELS,
+  INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS, INTERVIEW_STATUS_ORDER, isFollowUpDue,
+  MODE_LABELS, needsOutcome, toLocalInputValue, whenLabel, WORK_MODE_LABELS,
 } from '../lib/interviews';
 
 const fmtDateTime = (iso: string | null | undefined) =>
@@ -88,7 +89,8 @@ export default function InterviewDetailModal({ interview, onClose }: {
   const original = useMemo(() => formOf(live), [live]);
   const dirty = (Object.keys(form) as Array<keyof Form>).some(k => form[k] !== original[k]);
   const statusChanged = form.status !== live.status;
-  const stale = isStale(live);
+  const stale = isFollowUpDue(live);
+  const outcomeDue = needsOutcome(live);
 
   const save = async () => {
     if (!form.name.trim()) { setErr('A name is required'); return; }
@@ -105,15 +107,6 @@ export default function InterviewDetailModal({ interview, onClose }: {
       setErr(e.message);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const followUp = async () => {
-    try {
-      await store.markFollowedUp(live.id);
-      toast('Marked as followed up', 'success');
-    } catch (e: any) {
-      toast('Could not update: ' + e.message, 'error');
     }
   };
 
@@ -220,16 +213,32 @@ export default function InterviewDetailModal({ interview, onClose }: {
           </div>
         </div>
 
+        {outcomeDue && (
+          <div className="info-box" style={{
+            background: 'var(--amber-bg)', color: 'var(--amber)', borderColor: 'transparent', marginTop: 12,
+            flexWrap: 'wrap', alignItems: 'center',
+          }}>
+            <i className="ti ti-message-question" />
+            <span style={{ flex: 1, minWidth: 180 }}>
+              How did the {live.round || 'interview'} on {whenLabel(live.interviewAt)} go?
+            </span>
+            <OutcomeButtons interview={live} />
+          </div>
+        )}
+
         {stale && (
           <div className="info-box" style={{
             background: 'var(--amber-bg)', color: 'var(--amber)', borderColor: 'transparent', marginTop: 12,
+            flexWrap: 'wrap', alignItems: 'center',
           }}>
             <i className="ti ti-clock-exclamation" />
-            <span>
-              No update for {daysSinceActivity(live)} days. Chase it, or{' '}
-              <a href="#" onClick={e => { e.preventDefault(); followUp(); }}>mark it as followed up</a>{' '}
-              to reset the {STALE_DAYS}-day timer.
+            <span style={{ flex: 1, minWidth: 180 }}>
+              {live.remindAt
+                ? 'The follow-up date you picked has arrived.'
+                : `No update for ${daysSinceActivity(live)} days.`}{' '}
+              Chase it, then mark it as followed up.
             </span>
+            <FollowUpButton interview={live} />
           </div>
         )}
 
@@ -371,10 +380,7 @@ export default function InterviewDetailModal({ interview, onClose }: {
             <i className="ti ti-trash" /> Remove from Interviews
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-sm" type="button" onClick={followUp}
-              title={`Resets the ${STALE_DAYS}-day follow-up timer without changing the status`}>
-              <i className="ti ti-bell-check" /> Mark followed up
-            </button>
+            <FollowUpButton interview={live} small={false} />
             <button className="btn btn-sm btn-primary" type="button" onClick={save} disabled={!dirty || saving}>
               {saving ? <><i className="ti ti-loader" /> Saving…</> : <><i className="ti ti-device-floppy" /> Save</>}
             </button>

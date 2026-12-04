@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MoveToInterviewModal, { type InterviewSeed } from './MoveToInterviewModal';
 import { useInterviews } from '../context/InterviewContext';
-import { INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS, isStale } from '../lib/interviews';
+import { INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS, isFollowUpDue } from '../lib/interviews';
 
 /**
  * The Interviews touchpoint on a Contacts or Leads row. Read-only with respect
@@ -22,7 +22,7 @@ export default function InterviewCell({ seed, compact }: {
   const existing = seed.sourceId ? store.forSource(seed.sourceType, seed.sourceId) : null;
 
   if (existing) {
-    const stale = isStale(existing);
+    const stale = isFollowUpDue(existing);
     return (
       <button
         type="button"

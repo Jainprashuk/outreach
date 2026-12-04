@@ -1,48 +1,47 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar';
+import { OutcomeButtons } from './OutcomeButtons';
 import { useInterviews } from '../context/InterviewContext';
-import { useToast } from '../context/ToastContext';
 import type { Interview } from '../lib/api';
 import {
-  daysSinceActivity, INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS,
-  MODE_ICON, MODE_LABELS, STALE_DAYS, whenLabel,
+  INTERVIEW_BADGE_CLASS, INTERVIEW_STATUS_LABELS, MODE_ICON, MODE_LABELS, whenLabel,
 } from '../lib/interviews';
 
 /**
- * Fires once per fresh app load while anything needs attention, and stays gone
- * for the rest of that load once dismissed — client-side navigation does not
- * re-open it, because the provider holding the dismissed flag never remounts.
- *
- * It closes itself the moment the last item is dealt with: marking a stale
- * interview as followed up drops it out of the reminder set, and when both lists
- * empty, `remindersOpen` goes false.
+ * The "Interviews need you" popup. Deliberately quiet:
+ *  - only urgent items: an interview today/tomorrow, or one that happened and
+ *    still has no outcome. Follow-ups live in the nav badge, the Dashboard and
+ *    the "Needs action" tab instead;
+ *  - at most once a day, and only when one of those items is new to you
+ *    (InterviewContext remembers what you've seen, per account, in localStorage);
+ *  - never on the Interviews page itself — that page already shows it all.
  */
 export default function InterviewReminders() {
   const store = useInterviews();
-  const toast = useToast();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState<string | null>(null);
+  const { pathname } = useLocation();
+  const onInterviews = pathname.startsWith('/interviews');
+  const { popupDue, showReminders, remindersOpen, dismissReminders } = store;
 
-  if (!store.remindersOpen) return null;
+  useEffect(() => {
+    if (popupDue && !onInterviews && !remindersOpen) showReminders();
+  }, [popupDue, onInterviews, remindersOpen, showReminders]);
 
-  const { soon, stale } = store.reminders;
+  useEffect(() => {
+    if (!remindersOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissReminders(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [remindersOpen, dismissReminders]);
+
+  if (!remindersOpen) return null;
+
+  const { soon, outcome } = store.reminders;
 
   const open = (iv: Interview) => {
-    store.dismissReminders();
+    dismissReminders();
     navigate(`/interviews?open=${iv.id}`);
-  };
-
-  const followUp = async (iv: Interview) => {
-    setBusy(iv.id);
-    try {
-      await store.markFollowedUp(iv.id);
-      toast(`Marked ${iv.name} as followed up`, 'success');
-    } catch (e: any) {
-      toast('Could not update: ' + e.message, 'error');
-    } finally {
-      setBusy(null);
-    }
   };
 
   const row = (iv: Interview, right: React.ReactNode, sub: React.ReactNode) => (
@@ -61,13 +60,21 @@ export default function InterviewReminders() {
       <span className={`badge ${INTERVIEW_BADGE_CLASS[iv.status]}`} style={{ fontSize: 10 }}>
         {INTERVIEW_STATUS_LABELS[iv.status]}
       </span>
-      <div className="iv-reminder-actions" style={{ display: 'flex', gap: 6 }}>{right}</div>
+      <div className="iv-reminder-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{right}</div>
+    </div>
+  );
+
+  const heading = (text: string) => (
+    <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 0.4, margin: '16px 0 2px', fontWeight: 600 }}>
+      {text}
     </div>
   );
 
   return (
-    <div className="edit-modal-wrap open">
-      <div className="edit-modal" role="dialog" aria-modal="true" style={{ maxWidth: 620, maxHeight: '85vh', overflowY: 'auto' }}>
+    <div className="edit-modal-wrap open" onClick={dismissReminders}>
+      <div className="edit-modal" role="dialog" aria-modal="true" aria-label="Interviews need you"
+        onClick={e => e.stopPropagation()}
+        style={{ maxWidth: 640, maxHeight: '85vh', overflowY: 'auto' }}>
         <div className="reply-modal-header">
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>
@@ -75,19 +82,16 @@ export default function InterviewReminders() {
               Interviews need you
             </div>
             <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-              {soon.length > 0 && `${soon.length} coming up`}
-              {soon.length > 0 && stale.length > 0 && ' · '}
-              {stale.length > 0 && `${stale.length} with no update in ${STALE_DAYS}+ days`}
+              {[soon.length > 0 && `${soon.length} coming up`, outcome.length > 0 && `${outcome.length} waiting for an outcome`]
+                .filter(Boolean).join(' · ')}
             </div>
           </div>
-          <button aria-label="Close" className="btn btn-sm" type="button" onClick={store.dismissReminders}><i className="ti ti-x" /></button>
+          <button aria-label="Close" className="btn btn-sm" type="button" onClick={dismissReminders}><i className="ti ti-x" /></button>
         </div>
 
         {soon.length > 0 && (
           <>
-            <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 0.4, margin: '16px 0 2px', fontWeight: 600 }}>
-              Interview coming up
-            </div>
+            {heading('Coming up')}
             {soon.map(iv => row(iv,
               <>
                 {iv.meetingLink && (
@@ -107,22 +111,13 @@ export default function InterviewReminders() {
           </>
         )}
 
-        {stale.length > 0 && (
+        {outcome.length > 0 && (
           <>
-            <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 0.4, margin: '16px 0 2px', fontWeight: 600 }}>
-              Time to follow up
-            </div>
-            {stale.map(iv => row(iv,
-              <>
-                <button className="btn btn-sm" type="button" disabled={busy === iv.id}
-                  onClick={() => followUp(iv)}
-                  title={`Resets the ${STALE_DAYS}-day timer without changing the status`}>
-                  <i className="ti ti-bell-check" /> Followed up
-                </button>
-                <button className="btn btn-sm btn-primary" type="button" onClick={() => open(iv)}>Open</button>
-              </>,
+            {heading('How did it go?')}
+            {outcome.map(iv => row(iv,
+              <OutcomeButtons interview={iv} />,
               <span style={{ color: 'var(--text3)' }}>
-                No update for {daysSinceActivity(iv)} days
+                {iv.round ? `${iv.round} · ` : ''}{whenLabel(iv.interviewAt)}
               </span>,
             ))}
           </>
@@ -130,11 +125,11 @@ export default function InterviewReminders() {
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', marginTop: 16, flexWrap: 'wrap' }}>
           <button className="btn btn-sm" type="button"
-            onClick={() => { store.dismissReminders(); navigate('/interviews'); }}>
+            onClick={() => { dismissReminders(); navigate('/interviews?tab=action'); }}>
             <i className="ti ti-users-group" /> Open Interviews
           </button>
-          <button className="btn btn-sm" type="button" onClick={store.dismissReminders}>
-            Remind me next visit
+          <button className="btn btn-sm btn-primary" type="button" onClick={dismissReminders}>
+            Got it
           </button>
         </div>
       </div>

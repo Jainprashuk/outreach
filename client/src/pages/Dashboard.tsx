@@ -27,7 +27,7 @@ export default function Dashboard() {
   const app = useApp();
   const toast = useToast();
   const actionQueue = useActionQueue();
-  const { interviews, loaded: interviewsLoaded, reminders } = useInterviews();
+  const { interviews, loaded: interviewsLoaded, reminders, suggestions: interviewSuggestions } = useInterviews();
 
   const [summary, setSummary] = useState<ActionCenterSummary | null>(null);
   const [jobs, setJobs] = useState<SendJob[] | null>(null);
@@ -140,7 +140,13 @@ export default function Dashboard() {
       tone: 'amber', cta: 'Open Mailbox', to: '/mailbox?tab=needs-you' },
     { key: 'interviews-soon', n: soon.length, title: soon.length === 1 ? 'Interview coming up' : 'Interviews coming up',
       detail: soon.slice(0, 2).map(iv => `${iv.company}${iv.interviewAt ? `, ${fmtWhen(iv.interviewAt)}` : ''}`).join(' · '),
-      tone: 'amber', cta: 'Prepare', to: soon.length === 1 ? `/interviews?open=${soon[0].id}` : '/interviews' },
+      tone: 'amber', cta: 'Prepare', to: soon.length === 1 ? `/interviews?open=${soon[0].id}` : '/interviews?tab=action' },
+    { key: 'interviews-outcome', n: reminders.outcome.length, title: reminders.outcome.length === 1 ? 'How did the interview go?' : 'How did the interviews go?',
+      detail: reminders.outcome.slice(0, 2).map(iv => iv.company || iv.name).join(' · ') + ' — record the outcome',
+      tone: 'amber', cta: 'Record', to: '/interviews?tab=action' },
+    { key: 'interview-suggestions', n: interviewSuggestions.length, title: 'Recruiters responded on job sites',
+      detail: 'Shortlisted or contacted — move them to Interviews in one click, or hide them',
+      tone: 'accent', cta: 'Review', to: '/interviews?tab=action' },
     { key: 'failed', n: summary?.failed || 0, title: 'Failed sends', detail: 'Gmail did not accept these. Reset them to the queue and send again.',
       tone: 'red', cta: 'Retry', onClick: retryFailed, busy: retrying },
     { key: 'needs-answer', n: needsAnswer, title: 'Job applications need answers', detail: 'Applications stopped on a screening question',
@@ -155,8 +161,8 @@ export default function Dashboard() {
       tone: 'accent', cta: 'Send', to: '/send/step3' },
     { key: 'jobs-review', n: toReview, title: 'Jobs to review', detail: 'Matched jobs on your job platforms waiting for approval',
       tone: 'accent', cta: 'Review', to: '/job-platforms?tab=review' },
-    { key: 'stale-interviews', n: reminders.stale.length, title: 'Interviews without an update', detail: 'No change in 3+ days. Follow up or update the status.',
-      tone: 'accent', cta: 'Update', to: '/interviews' },
+    { key: 'stale-interviews', n: reminders.followUp.length, title: 'Interviews due a follow-up', detail: 'Quieter than their stage usually takes. Chase them, then mark them followed up.',
+      tone: 'accent', cta: 'Update', to: '/interviews?tab=action' },
     { key: 'leads', n: summary?.newLeads || 0, title: 'New leads', detail: 'Hiring posts and leads you have not looked at yet',
       tone: 'accent', cta: 'Open Leads', to: '/leads' },
   ];

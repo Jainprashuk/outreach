@@ -33,8 +33,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 <ErrorBoundary>
                   <App />
                 </ErrorBoundary>
-                {/* Sibling of <App /> so it survives client-side navigation and
-                    fires once per fresh load, not once per route change. */}
+                {/* Sibling of <App /> so it survives client-side navigation. It
+                    opens at most once a day, for urgent items you haven't seen
+                    (InterviewContext keeps that memory in localStorage). */}
                 <InterviewReminders />
                 {/* After InterviewReminders, so it sits on top when both open. */}
                 <IdlePauseModal />

@@ -35,7 +35,7 @@ export const INTERVIEW_BADGE_CLASS: Record<InterviewStatus, string> = {
   'rejected':           'badge-rejected',
 };
 
-/** Nothing left to chase — excluded from both reminders. */
+/** Nothing left to chase — excluded from every reminder. */
 export const TERMINAL_STATUSES: InterviewStatus[] = ['selected', 'rejected'];
 export const isTerminal = (iv: Interview) => TERMINAL_STATUSES.includes(iv.status);
 
@@ -51,23 +51,71 @@ export const MODE_ICON: Record<InterviewMode, string> = {
   '': 'ti-help-circle', call: 'ti-phone', video: 'ti-video', onsite: 'ti-building',
 };
 
-// ── Reminder rule 1: nothing has happened in three days ──────────────────────
+// ── The three reminder rules ─────────────────────────────────────────────────
+//
+//  soon      — the interview is today or tomorrow and hasn't finished yet
+//  outcome   — the interview happened and nothing has been recorded since
+//  followUp  — it's gone quiet for longer than this stage normally takes
+//
+// Only `soon` and `outcome` are urgent enough to open the popup; `followUp`
+// lives in the nav badge, the Dashboard and the "Needs action" tab.
 
-export const STALE_DAYS = 3;
-const STALE_MS = STALE_DAYS * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** An interview counts as "done" this long after its start time. */
+export const INTERVIEW_GRACE_MS = HOUR_MS;
 
 /**
- * Stale = an interview still in play whose lastActivityAt is 3+ days old.
- * Only lastActivityAt is consulted, so merely opening the record never resets
- * the clock — you have to change something or click "Mark followed up".
+ * Days of silence before a stage needs chasing. Waiting on a take-home or a
+ * decision takes longer than waiting for a slot. `scheduled` only applies when no
+ * date is set — a booked interview is never "quiet" before it happens.
  */
-export const isStale = (iv: Interview, now = Date.now()) =>
-  !isTerminal(iv) && now - new Date(iv.lastActivityAt).getTime() >= STALE_MS;
+export const FOLLOW_UP_DAYS: Record<Exclude<InterviewStatus, 'selected' | 'rejected'>, number> = {
+  'initial-discussion': 4,
+  'assignment':         5,
+  'asked-to-schedule':  3,
+  'scheduled':          3,
+  'in-process':         5,
+};
+
+/** Choices offered by "Followed up ▾". */
+export const FOLLOW_UP_CHOICES = [3, 7, 14] as const;
+
+const ts = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : NaN);
+
+/** The interview's start time is still ahead (or under an hour ago). */
+const isAhead = (iv: Interview, now: number) =>
+  !!iv.interviewAt && ts(iv.interviewAt) + INTERVIEW_GRACE_MS > now;
+
+/**
+ * The interview has happened and nothing has been recorded since — "How did it
+ * go?". Any edit after the slot (an outcome, a new date, a note) clears it.
+ */
+export function needsOutcome(iv: Interview, now = Date.now()): boolean {
+  if (isTerminal(iv) || !iv.interviewAt) return false;
+  const at = ts(iv.interviewAt);
+  return now >= at + INTERVIEW_GRACE_MS && ts(iv.lastActivityAt) < at;
+}
+
+/** When the next follow-up is due, or null for a closed / booked-ahead interview. */
+export function followUpDueAt(iv: Interview, now = Date.now()): number | null {
+  if (isTerminal(iv)) return null;
+  if (iv.remindAt) return ts(iv.remindAt);
+  if (iv.status === 'scheduled' && isAhead(iv, now)) return null;
+  if (needsOutcome(iv, now)) return null; // asked differently: "How did it go?"
+  const days = FOLLOW_UP_DAYS[iv.status as keyof typeof FOLLOW_UP_DAYS] ?? 3;
+  return ts(iv.lastActivityAt) + days * DAY_MS;
+}
+
+/** Time to chase: the stage's quiet period (or the date you picked) has passed. */
+export function isFollowUpDue(iv: Interview, now = Date.now()): boolean {
+  const due = followUpDueAt(iv, now);
+  return due !== null && now >= due;
+}
 
 export const daysSinceActivity = (iv: Interview, now = Date.now()) =>
-  Math.floor((now - new Date(iv.lastActivityAt).getTime()) / (24 * 60 * 60 * 1000));
-
-// ── Reminder rule 2: the interview is tomorrow or today ──────────────────────
+  Math.floor((now - ts(iv.lastActivityAt)) / DAY_MS);
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -75,20 +123,22 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 export const calendarDaysUntil = (iso: string, now = new Date()): number => {
   const target = startOfDay(new Date(iso));
   const today = startOfDay(now);
-  return Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+  return Math.round((target.getTime() - today.getTime()) / DAY_MS);
 };
 
 /**
- * Due = a scheduled interview happening tomorrow or today, still in play.
- * It keeps showing for the whole of the interview day rather than vanishing the
- * moment the slot passes — a time typed as 00:00 (or a slot that ran late)
- * shouldn't silently drop off the reminder before the day is out.
+ * Due = an interview today or tomorrow that hasn't finished yet. An hour after
+ * the start it stops being "coming up" and becomes "How did it go?".
  */
 export function isInterviewSoon(iv: Interview, now = new Date()): boolean {
   if (isTerminal(iv) || !iv.interviewAt) return false;
+  if (!isAhead(iv, now.getTime())) return false;
   const days = calendarDaysUntil(iv.interviewAt, now);
   return days === 0 || days === 1;
 }
+
+/** A future interview, any distance ahead (the "Upcoming" tab). */
+export const isUpcoming = (iv: Interview, now = Date.now()) => !isTerminal(iv) && isAhead(iv, now);
 
 /** "Today at 02:30 PM" / "Tomorrow at 10:00 AM" / "Sep 14, 10:00 AM". */
 export function whenLabel(iso: string | null, now = new Date()): string {
@@ -102,27 +152,41 @@ export function whenLabel(iso: string | null, now = new Date()): string {
   return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, ${time}`;
 }
 
-// ── Sweeps used by the reminder popup and the nav badge ──────────────────────
+// ── Sweeps used by the popup, the nav badge, the Dashboard and the tabs ──────
 
 export interface ReminderSet {
-  soon: Interview[];   // interview tomorrow or today
-  stale: Interview[];  // no update in 3+ days
+  soon: Interview[];      // interview today or tomorrow, not over yet
+  outcome: Interview[];   // interview over, nothing recorded since
+  followUp: Interview[];  // quiet longer than the stage allows
 }
 
+export const reminderCount = (r: ReminderSet) => r.soon.length + r.outcome.length + r.followUp.length;
+
 /**
- * An interview that is both due tomorrow AND untouched for a week belongs in the
- * "soon" list only — being reminded twice about the same person is noise, and
- * the imminent date is the more urgent fact.
+ * Each interview lands in at most one list, in priority order soon → outcome →
+ * followUp: being reminded twice about the same person is noise.
  */
 export function collectReminders(interviews: Interview[], now = new Date()): ReminderSet {
+  const t = now.getTime();
   const soon = interviews.filter(iv => isInterviewSoon(iv, now));
-  const soonIds = new Set(soon.map(iv => iv.id));
-  const stale = interviews.filter(iv => !soonIds.has(iv.id) && isStale(iv, now.getTime()));
-  // Soonest first; longest-ignored first.
-  soon.sort((a, b) => new Date(a.interviewAt!).getTime() - new Date(b.interviewAt!).getTime());
-  stale.sort((a, b) => new Date(a.lastActivityAt).getTime() - new Date(b.lastActivityAt).getTime());
-  return { soon, stale };
+  const taken = new Set(soon.map(iv => iv.id));
+  const outcome = interviews.filter(iv => !taken.has(iv.id) && needsOutcome(iv, t));
+  outcome.forEach(iv => taken.add(iv.id));
+  const followUp = interviews.filter(iv => !taken.has(iv.id) && isFollowUpDue(iv, t));
+  soon.sort((a, b) => ts(a.interviewAt) - ts(b.interviewAt));
+  outcome.sort((a, b) => ts(a.interviewAt) - ts(b.interviewAt));
+  followUp.sort((a, b) => (followUpDueAt(a, t) ?? 0) - (followUpDueAt(b, t) ?? 0));
+  return { soon, outcome, followUp };
 }
+
+/** Popup bookkeeping: one key per urgent item; a new date is a new key. */
+export const reminderKeys = (r: Pick<ReminderSet, 'soon' | 'outcome'>) => [
+  ...r.soon.map(iv => `soon:${iv.id}:${iv.interviewAt}`),
+  ...r.outcome.map(iv => `outcome:${iv.id}:${iv.interviewAt}`),
+];
+
+/** Every urgent key this record could produce — marked seen when you edit it yourself. */
+export const keysFor = (iv: Interview) => [`soon:${iv.id}:${iv.interviewAt}`, `outcome:${iv.id}:${iv.interviewAt}`];
 
 /**
  * The reverse of toLocalInputValue: a datetime-local value carries no timezone,
