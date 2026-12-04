@@ -107,6 +107,19 @@ ok('skills skip names the profile', /profile has no skills/.test(skillsSkip.skip
 const paySkip = scoreJob(full({ salaryText: 'Not disclosed' }), ctx, DEFAULT_POLICY).hits.find(h => h.id === 'salary');
 ok('pay skip names the job', /not stated on this job/.test(paySkip.skipWhy), paySkip.skipWhy);
 
+console.log('\nskill names');
+const resumeCtx = { ...ctx, profile: { ...ctx.profile, skills: ['JavaScript (ES6+)', 'React.js', 'Express.js', 'MySQL (SQL)', 'REST / RESTful API Design', 'C/C++', 'Node.js'] } };
+const skillsOf = (job) => scoreJob(job, resumeCtx, DEFAULT_POLICY).hits.find(h => h.id === 'skills');
+const tagged = skillsOf({ title: 'Software Engineer', tags: ['JavaScript', 'React', 'Express', 'SQL', 'REST'], description: '' });
+ok('résumé-style skills match plain tags', /^5 of your skills/.test(tagged.why), tagged.why);
+ok('React.js ↔ ReactJS', /React\.js/.test(skillsOf({ title: 'x', tags: ['ReactJS'] }).why || ''));
+const prose = skillsOf({ title: 'Support Engineer', tags: [], description: 'You will react quickly, rest well and express ideas to the team.' });
+ok('everyday words in a description are not skills', prose.points === 0, prose.why);
+const proseFull = skillsOf({ title: 'x', tags: [], description: 'Our stack is React.js and Node.js on MySQL.' });
+ok('a skill written in full still counts in the description', /3 of your skills/.test(proseFull.why), proseFull.why);
+ok('one-letter names are dropped ("C/C++" never matches "level c")', skillsOf({ title: 'Level C Engineer', tags: [] }).points === 0);
+ok('C++ still matches', /C\/C\+\+/.test(skillsOf({ title: 'x', tags: ['C++'] }).why || ''));
+
 console.log('\npay parsing');
 const { parseSalaryLpa: lpa } = require('../lib/naukriFilters');
 for (const [t, want] of [['10-20 Lacs PA', 10], ['50,000-3 Lacs PA', 0.5], ['1-1.25 Cr PA', 100], ['4-9 Lacs PA (Including Variable: 8.0%)', 4],
