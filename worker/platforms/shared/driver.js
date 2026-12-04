@@ -207,7 +207,9 @@ function makeDriver(meta) {
     if (sources.recommended) {
       for (const f of feeds) {
         const got = await readListing(session, { url: f.url, label: f.label, origin: f.origin || 'recommended', maxPages, onProgress, found: () => byId.size });
-        recommended += got.length;
+        // Only a feed the site picked for you counts as recommended (Cutshort's
+        // "All jobs" feed is origin 'search').
+        if ((f.origin || 'recommended') === 'recommended') recommended += got.length;
         add(got);
         await jitter(...PAGE_DELAY);
       }

@@ -39,8 +39,17 @@ module.exports = {
   // known here. The rest of Cutshort's job search is not URL-controlled (the
   // q/keywords parameters only reorder, skills needs internal ids), so there is
   // no searchUrl: this is a feed-only platform.
+  //
+  // The matched list is tiny and does not refill: it held 23 on 2026-10-28,
+  // drops a job once you apply, and by 2026-12 every run read the same 3-4
+  // skipped jobs (0 new for a week). So /profile/all-jobs is read too: the same
+  // /findjobs/q list WITHOUT matchesfor (4132 jobs at recon), newest pages as
+  // far as the scroll cap goes (5 a page). Its jobs are origin 'search', not
+  // 'recommended', so they get no "recommended for you" score floor — the
+  // filters and the score decide which are worth applying to.
   feeds: [
     { url: `${ORIGIN}/profile/recommended-jobs`, label: 'Matched jobs', origin: 'recommended' },
+    { url: `${ORIGIN}/profile/all-jobs`, label: 'All jobs', origin: 'search' },
   ],
   recruiterFeed: false,
 
