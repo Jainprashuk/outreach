@@ -1557,9 +1557,17 @@ export interface NaukriJob {
   /** Cleared out of the inbox by the tidy rules; Restore brings it back. */
   tidiedAt?: string | null;
   tidyReason?: string;
-  /** 0–100 fit (lib/naukriScore.js). Null for rows harvested before scoring. */
+  /** 0–100 fit from the platform's scoring policy (Rule engine). Null for rows harvested before scoring. */
   score?: number | null;
   scoreReasons?: string[];
+  /** Share of the policy's graded points this job could be judged on. */
+  scoreCoverage?: number | null;
+  /** Per-rule points behind the score. */
+  scoreHits?: Array<{ id: string; name: string; points: number; max?: number; skipped?: boolean }>;
+  /** Which policy produced the score. */
+  scoredBy?: { policyId: string; name: string; version: number | null } | null;
+  /** The score when it was approved. */
+  scoreAtApproval?: number | null;
   applyStatus: NaukriApplyStatus;
   appliedAt: string | null;
   applyNote: string;
@@ -1702,6 +1710,10 @@ export interface NaukriConfig {
     autoApproveEnabled: boolean; autoApproveMinScore: number;
     delayMinMs: number; delayMaxMs: number; coverNote: string;
   };
+  /** Which scoring policy scores this platform's new jobs ('default' or a policy id). */
+  scoringPolicyId?: string;
+  /** That policy, as the Apply card shows it. Null in the All view. */
+  scoringPolicy?: { id: string; name: string; builtin: boolean; version: number | null; autoApproveMinScore: number; minCoverage: number } | null;
   headlineVariants: string[];
   headlineIndex: number;
   safety: {
@@ -3180,3 +3192,87 @@ export async function uploadCardPhotoApi(blob: Blob): Promise<{ photo: { size: n
   return data;
 }
 export const deleteCardPhotoApi = () => apiFetch<{ photo: null }>('/api/profile-card/photo', { method: 'DELETE' });
+
+
+// ── Rule engine: scoring policies ─────────────────────────────────────────
+export type ScoringMeasure = 'titleMatch' | 'skillsMatch' | 'experienceFit' | 'freshness' | 'salaryFit';
+export type RuleField = 'title' | 'company' | 'location' | 'tags' | 'description' | 'anyText'
+  | 'salaryLpa' | 'experienceMin' | 'experienceMax' | 'postedAgeDays' | 'origin' | 'likelyExternal';
+export type RuleOp = 'containsAny' | 'containsNone' | 'isMissing' | 'gte' | 'lte' | 'is' | 'isTrue' | 'isFalse';
+export interface RuleCondition { field: RuleField; op: RuleOp; value: string }
+export interface ScaleRule {
+  id: string; kind: 'scale'; measure: ScoringMeasure; name: string; enabled: boolean; points: number;
+  params: {
+    recommendedFloorPct?: number; recruiterPct?: number; fullAt?: number; nearYears?: number; nearPct?: number;
+    bands?: Array<{ days: number; pct: number }>; belowPct?: number;
+  };
+}
+export interface ConditionRule {
+  id: string; kind: 'condition'; name: string; enabled: boolean; match: 'all' | 'any';
+  when: RuleCondition[]; then: { points: number; blockAuto: boolean; capScore: number | null };
+}
+export type ScoringRule = ScaleRule | ConditionRule;
+export interface ScoringPolicy {
+  id: string; name: string; description: string; builtin?: boolean; version: number | null;
+  autoApproveMinScore: number; minCoverage: number; rules: ScoringRule[];
+  usedBy?: PlatformId[];
+}
+/** Which job fields a platform's harvest fills in; the scorer skips the rest. */
+export interface PlatformSends { salary: boolean; experience: boolean; posted: boolean; description: boolean }
+export interface ScoringPlatform { id: PlatformId; label: string; sends: PlatformSends }
+export type MissingWhy = 'notSent' | 'notStated' | null;
+export interface ScoreHit {
+  id: string; name: string; kind: 'scale' | 'condition'; points: number; max?: number; skipped?: boolean;
+  skipReason?: 'notSent' | 'notStated'; why: string | null; blockAuto?: boolean; capScore?: number | null;
+}
+export type SimDecision = 'auto' | 'inbox' | 'lowCoverage' | 'held' | 'duplicate' | 'switchOff';
+export interface SimulateResult {
+  policy: { id: string; name: string; version: number | null; builtin: boolean };
+  platform: { id: PlatformId; label: string; sends: PlatformSends };
+  job: {
+    id: string; overridden: boolean;
+    data: {
+      title: { value: string }; company: { value: string | null; missing?: MissingWhy }; location: { value: string | null; missing?: MissingWhy };
+      tags: { value: string[]; missing?: MissingWhy }; description: { value: string | null; missing?: MissingWhy };
+      salaryText: { value: string | null; missing?: MissingWhy }; experience: { value: { min: number | null; max: number | null } | null; missing?: MissingWhy };
+      postedText: { value: string | null; missing?: MissingWhy }; origins: { value: string[] }; likelyExternal: { value: boolean };
+    };
+  };
+  result: {
+    score: number; coverage: number; base: number; earned: number; possible: number; total: number;
+    condPoints: number; cap: number; reasons: string[]; hits: ScoreHit[]; blockAuto: boolean; blockedBy: string | null;
+  };
+  checks: {
+    score: { ok: boolean; value: number; min: number }; coverage: { ok: boolean; value: number; min: number };
+    rule: { ok: boolean; blockedBy: string | null }; platformSwitch: { ok: boolean; enabled: boolean; paused: boolean };
+    duplicate: { ok: boolean };
+  };
+  decision: SimDecision;
+  stored: { score: number | null; coverage: number | null; scoredBy: { policyId: string; name: string; version: number | null } | null; approval: string };
+}
+/** What-if values the simulator may change on a job. */
+export interface SimOverrides {
+  title?: string; company?: string; location?: string; tags?: string; description?: string;
+  salaryLpa?: number | null; experienceMin?: number | null; experienceMax?: number | null; postedAgeDays?: number | null;
+  origin?: 'search' | 'recommended' | 'recruiter'; likelyExternal?: boolean;
+}
+
+const SP = '/api/scoring-policies';
+export const scoringPoliciesApi = () =>
+  apiFetch<{ policies: ScoringPolicy[]; assignments: Record<PlatformId, string>; platforms: ScoringPlatform[] }>(SP);
+export const scoringPolicyApi = (id: string) =>
+  apiFetch<{ policy: ScoringPolicy; sends: Record<PlatformId, PlatformSends> }>(`${SP}/${encodeURIComponent(id)}`);
+export const createScoringPolicyApi = (body: { name?: string; from?: string }) =>
+  apiFetch<{ policy: ScoringPolicy }>(SP, { method: 'POST', body: JSON.stringify(body) });
+export const updateScoringPolicyApi = (id: string, patch: Partial<Pick<ScoringPolicy, 'name' | 'description' | 'rules' | 'autoApproveMinScore' | 'minCoverage'>>) =>
+  apiFetch<{ policy: ScoringPolicy }>(`${SP}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) });
+export const deleteScoringPolicyApi = (id: string) =>
+  apiFetch<{ ok: true }>(`${SP}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const assignScoringPolicyApi = (platform: PlatformId, policyId: string) =>
+  apiFetch<{ assignments: Record<PlatformId, string> }>(`${SP}/assign`, { method: 'POST', body: JSON.stringify({ platform, policyId }) });
+export const scoringJobsApi = (platform: PlatformId, q = '') =>
+  apiFetch<{ jobs: Array<{ id: string; title: string; company: string; score: number | null; approval: string }> }>(
+    `${SP}/jobs?platform=${platform}&q=${encodeURIComponent(q)}`);
+/** What a policy (saved, or the unsaved draft) does with one job. Writes nothing. */
+export const simulateScoringApi = (body: { platform: PlatformId; jobId: string; policyId?: string; policy?: Partial<ScoringPolicy>; overrides?: SimOverrides }) =>
+  apiFetch<SimulateResult>(`${SP}/simulate`, { method: 'POST', body: JSON.stringify(body) });

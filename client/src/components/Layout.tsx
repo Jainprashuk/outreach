@@ -109,6 +109,7 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
         { badge: needsYou, badgeTitle: 'Replies waiting on you' })}
       {item('/jobs', 'ti-briefcase', 'Jobs', 'Every role from Naukri, Instahyre, Hirist, Cutshort and Wellfound in one pipeline — review, apply, follow up — with who you’ve emailed at each company and a one-click way to find people there.')}
       {item('/job-platforms', 'ti-briefcase-2', 'Job Platforms', 'Naukri, Instahyre, Hirist, Cutshort and Wellfound in one place: harvests jobs, applies to the ones you approve and tracks what recruiters do, using a worker on your computer for each platform.')}
+      {item('/rules', 'ti-adjustments-horizontal', 'Rule engine', 'Scoring policies: the rules that give each job its fit score and decide whether it can be auto-approved. Build one, try it on a real job, and assign it to a platform.')}
       {item('/recruiters', 'ti-user-star', 'Recruiters', 'The recruiters job platforms named for your jobs, one row per person. Move the ones with an email to outreach, or find the email for the rest.')}
       {item('/discover', 'ti-compass', 'Discover', 'Type a company: find people who work there and guess their work email. You choose who moves to outreach.')}
       {item('/leads', 'ti-target-arrow', 'Leads', 'Hiring posts collected from LinkedIn, with recruiters’ emails and apply links. Move the good ones to outreach.')}

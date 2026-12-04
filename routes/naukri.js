@@ -4,6 +4,7 @@ const multer = require('multer');
 const NaukriRun = require('../models/NaukriRun');
 const NaukriJob = require('../models/NaukriJob');
 const NaukriConfig = require('../models/NaukriConfig');
+const ScoringPolicy = require('../models/ScoringPolicy');
 const NaukriWorker = require('../models/NaukriWorker');
 const ProspectSearch = require('../models/ProspectSearch');
 const Prospect = require('../models/Prospect');
@@ -11,7 +12,8 @@ const Contact = require('../models/Contact');
 const Settings = require('../models/Settings');
 const { dueSlot, nextSlot, upcomingSlots, slotsOf, startOfDayIn, parseTime, MAX_SLOTS } = require('../lib/naukriSchedule');
 const { resolveAnswer, matchable, STARTER_RULES, similarRules } = require('../lib/naukriAnswers');
-const { scoreJob } = require('../lib/naukriScore');
+const { scoreJob } = require('../lib/jobScore/engine');
+const { policyFor, minScoreFor, scoringCtx } = require('../lib/jobScore/resolve');
 // Called through the module object (naukriDraft.draftAnswer), not a
 // destructured copy, so the end-to-end test can swap in a scripted AI.
 const naukriDraft = require('../lib/naukriDraft');
@@ -803,11 +805,22 @@ function configView(config, platformIn) {
   return json;
 }
 
+// The scoring policy this platform is assigned, as the Apply card shows it.
+async function policyView(userId, config, platformIn) {
+  if (platformIn === 'all') return null;
+  const policy = await policyFor(userId, config, platformIn);
+  return {
+    id: policy.id, name: policy.name, builtin: !!policy.builtin, version: policy.version,
+    autoApproveMinScore: minScoreFor(policy, config, platformIn), minCoverage: policy.minCoverage ?? 0,
+  };
+}
+
 router.get('/config', async (req, res) => {
   try {
     const config = await NaukriConfig.getForUser(req.userId);
     const [eff, text] = await Promise.all([effectiveResume(req.userId, config), resumeTextFor(req.userId, config)]);
     const json = configView(config, req.platform);
+    json.scoringPolicy = await policyView(req.userId, config, req.platform);
     const site = siteOf(config, req.platform);
     // The resume the card shows is the one Naukri will USE — the Settings one
     // when no Naukri-only file was uploaded.
@@ -1052,8 +1065,11 @@ router.patch('/config', async (req, res) => {
       if (a.maxPerRun !== undefined) site.apply.maxPerRun = num(a.maxPerRun, { min: 1, integer: true }) ?? site.apply.maxPerRun;
       if (a.maxPerDay !== undefined) site.apply.maxPerDay = num(a.maxPerDay, { min: 1, integer: true }) ?? site.apply.maxPerDay;
       if (a.autoApproveEnabled !== undefined) site.apply.autoApproveEnabled = !!a.autoApproveEnabled;
-      // Floor of 50: below that, "auto-approve" is approving jobs that match
-      // under half of what you asked for.
+      // The minimum score now belongs to the scoring policy (Rule engine). This
+      // old field is still accepted for one release, from clients that have
+      // not reloaded, and only counts while the platform is on Default
+      // (lib/jobScore/resolve.js minScoreFor) until
+      // scripts/migrate-scoring-policies.js moves it into a policy.
       if (a.autoApproveMinScore !== undefined) site.apply.autoApproveMinScore = num(a.autoApproveMinScore, { min: 50, max: 100, integer: true }) ?? 80;
       if (a.delayMinMs !== undefined) site.apply.delayMinMs = num(a.delayMinMs, { min: 500, max: 60000, integer: true });
       if (a.delayMaxMs !== undefined) site.apply.delayMaxMs = num(a.delayMaxMs, { min: 500, max: 60000, integer: true });
@@ -1069,6 +1085,16 @@ router.patch('/config', async (req, res) => {
       config.headlineVariants = cleanList(body.headlineVariants, 20, 250);
     }
 
+    // Which scoring policy scores this platform: 'default' or one of yours.
+    if (body.scoringPolicyId !== undefined) {
+      const id = String(body.scoringPolicyId || 'default');
+      if (id !== 'default') {
+        const owned = mongoose.isValidObjectId(id) && await ScoringPolicy.exists({ _id: id, userId: req.userId });
+        if (!owned) return res.status(400).json({ error: 'No such scoring policy' });
+      }
+      site.scoringPolicyId = id;
+    }
+
     if (body.safety) {
       if (body.safety.pauseAll !== undefined) site.safety.pauseAll = !!body.safety.pauseAll;
       if (body.safety.dryRun !== undefined) site.safety.dryRun = !!body.safety.dryRun;
@@ -1080,7 +1106,9 @@ router.patch('/config', async (req, res) => {
     // New tidy rules apply to what is already in the inbox, not just to the
     // next harvest.
     const tidied = tidyChanged ? await tidyInbox(req.userId, config, req.platform) : 0;
-    res.json({ config: configView(config, req.platform), ...scheduleView(site.schedule), requeued, tidied });
+    const view = configView(config, req.platform);
+    view.scoringPolicy = await policyView(req.userId, config, req.platform);
+    res.json({ config: view, ...scheduleView(site.schedule), requeued, tidied });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2777,11 +2805,15 @@ router.post('/ingest', async (req, res) => {
     const now = new Date();
     const fullConfig = await NaukriConfig.getForUser(req.userId);
     const site = siteOf(fullConfig, platform);
-    // Scoring reads this platform's searches and filters with the shared profile.
-    const config = platform === 'naukri' ? fullConfig
-      : { searches: site.searches, filters: site.filters, profile: fullConfig.profile };
+    // Scoring reads this platform's searches and filters with the shared
+    // profile, under the scoring policy this platform is assigned (Rule engine).
+    const config = scoringCtx(fullConfig, platform);
+    const policy = await policyFor(req.userId, fullConfig, platform);
+    const scoredBy = { policyId: policy.id, name: policy.name, version: policy.version };
     const auto = site.apply.autoApproveEnabled && !site.safety.pauseAll;
-    const minScore = site.apply.autoApproveMinScore ?? 80;
+    const minScore = minScoreFor(policy, fullConfig, platform);
+    const minCoverage = policy.minCoverage ?? 0;
+    let autoBlockedByRule = 0, autoLowCoverage = 0;
     const dupRule = fullConfig.duplicates || {};
 
     // Employers already known to hand off to their own site. Apply type is a
@@ -2815,13 +2847,21 @@ router.post('/ingest', async (req, res) => {
       // predicted from employers already seen sending people off-site.
       const likelyExternal = raw.companySite === true || externalCompanies.has(str(raw.company, 200).toLowerCase());
       const postedAt = raw.postedAt && !isNaN(new Date(raw.postedAt)) ? new Date(raw.postedAt) : null;
-      // Scored on every harvest, so a change to your searches or skills is
-      // reflected the next time a job is seen.
+      // Scored on every harvest, so a change to your searches, skills or policy
+      // is reflected the next time a still-pending job is seen.
       const fit = scoreJob({
-        title, tags: raw.tags, description: raw.description, experienceMin: raw.experienceMin,
-        experienceMax: raw.experienceMax, salaryText: raw.salaryText, postedText: raw.postedText, likelyExternal, origins,
+        title, company: raw.company, location: raw.location, tags: raw.tags, description: raw.description,
+        experienceMin: raw.experienceMin, experienceMax: raw.experienceMax, salaryText: raw.salaryText,
+        postedText: raw.postedText, likelyExternal, origins,
         ...(platform !== 'naukri' ? { platformLabel: labelOf(platform) } : {}),
-      }, config);
+      }, config, policy);
+      const scoreFields = {
+        score: fit.score,
+        scoreReasons: fit.reasons,
+        scoreCoverage: fit.coverage,
+        scoreHits: fit.hits.map(h => ({ id: h.id, name: h.name, points: h.points, ...(h.kind === 'scale' ? { max: h.max } : {}), ...(h.skipped ? { skipped: true } : {}) })),
+        scoredBy,
+      };
 
       const result = await NaukriJob.updateOne(
         { userId: req.userId, sourceKey },
@@ -2842,13 +2882,12 @@ router.post('/ingest', async (req, res) => {
             // external gets its other listings flagged next time round.
             likelyExternal,
             ...(postedAt ? { postedAt } : {}),
-            score: fit.score,
-            scoreReasons: fit.reasons,
             dupKey,
           },
           $setOnInsert: {
             userId: req.userId, platform, sourceId, sourceKey,
             firstSeenAt: now,
+            ...scoreFields,
             // A harvest may only ever propose. Nothing here may pre-approve.
             approval: 'pending',
             applyStatus: 'none',
@@ -2864,6 +2903,12 @@ router.post('/ingest', async (req, res) => {
       else if (result.modifiedCount) updated++;
       else skipped++;
 
+      // Seen again: rescore only while it is still waiting for a decision, so
+      // an approved or rejected job keeps the score it was decided on.
+      if (!result.upsertedCount) {
+        await NaukriJob.updateOne({ userId: req.userId, sourceKey, approval: 'pending' }, { $set: scoreFields });
+      }
+
       // Recruiters this platform showed for the job: addresses in its text plus
       // any the feed named. Pushed one by one by identity, so a re-harvest adds
       // what is new and never duplicates or drops what an earlier one found.
@@ -2878,11 +2923,15 @@ router.post('/ingest', async (req, res) => {
       }
 
       // Auto-approve: NEW rows only, so a job you moved back to Review by hand
-      // is never re-approved behind your back by the next harvest. Never a
-      // predicted company-site job. Approving only moves it to Waiting — it
-      // goes out at the next scheduled apply run, inside the daily cap; no run
-      // is queued from here.
-      if (auto && result.upsertedCount && !likelyExternal && fit.score >= minScore) {
+      // is never re-approved behind your back by the next harvest. Approving
+      // only moves it to Waiting — it goes out at the next scheduled apply run,
+      // inside the daily cap; no run is queued from here.
+      // Held back by the policy: a rule said never auto-approve (the Default
+      // policy's company-site rule does, for predicted company-site jobs), or
+      // too little of the job could be judged to apply without you.
+      if (auto && result.upsertedCount && fit.score >= minScore && fit.blockAuto) { autoBlockedByRule++; }
+      else if (auto && result.upsertedCount && fit.score >= minScore && fit.coverage < minCoverage) { autoLowCoverage++; }
+      else if (auto && result.upsertedCount && fit.score >= minScore) {
         // Never auto-approve a role already applied to or approved on another
         // platform: it stays in the inbox with its duplicate badge, for you.
         if (dupRule.blockAuto !== false && dupKey) {
@@ -2892,14 +2941,15 @@ router.post('/ingest', async (req, res) => {
         }
         const ok = await NaukriJob.updateOne(
           { userId: req.userId, sourceKey, approval: 'pending', applyStatus: 'none' },
-          { $set: { approval: 'approved', approvedAt: now, approvedBy: 'auto' } },
+          { $set: { approval: 'approved', approvedAt: now, approvedBy: 'auto', scoreAtApproval: fit.score } },
         );
         if (ok.modifiedCount) { autoApproved++; approvedKeys.push(sourceKey); }
       }
     }
 
     await NaukriRun.updateOne({ _id: runId, userId: req.userId }, {
-      $inc: { 'stats.found': created + updated, 'stats.new': created, 'stats.updated': updated, 'stats.autoApproved': autoApproved },
+      $inc: { 'stats.found': created + updated, 'stats.new': created, 'stats.updated': updated, 'stats.autoApproved': autoApproved,
+        'stats.autoBlockedByRule': autoBlockedByRule, 'stats.autoLowCoverage': autoLowCoverage },
     });
 
     // Recruiter LinkedIn lookups the user switched on: jobs that came in with a
@@ -2911,7 +2961,7 @@ router.post('/ingest', async (req, res) => {
     }
 
     const tidied = await tidyInbox(req.userId, fullConfig, platform);
-    res.json({ created, updated, skipped, autoApproved, tidied, dupHeld });
+    res.json({ created, updated, skipped, autoApproved, tidied, dupHeld, autoBlockedByRule, autoLowCoverage });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -664,6 +664,8 @@ const withPlatform = (fixed) => (req, res, next) => {
 };
 app.use('/api/naukri', requireDb, withPlatform('naukri'), require('./routes/naukri'));
 app.use('/api/p/:platform', requireDb, withPlatform(), require('./routes/naukri'));
+// Rule engine: scoring policies assigned to job platforms.
+app.use('/api/scoring-policies', requireDb, require('./routes/scoringPolicies'));
 // People who actually got back to you. A separate store from Contact/Lead so the
 // outreach and apply journeys above are never written to — see models/Interview.js.
 app.use('/api/interviews', requireDb, require('./routes/interviews'));

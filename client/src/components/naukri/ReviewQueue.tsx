@@ -29,17 +29,32 @@ const PAGE = 50;
 const ageTone = (s: string) =>
   /hour|today|just now/i.test(s) ? 'var(--green)' : 'var(--text2)';
 
-export function FitBadge({ job }: { job: Pick<NaukriJob, 'score' | 'scoreReasons'> }) {
+export function FitBadge({ job }: { job: Pick<NaukriJob, 'score' | 'scoreReasons'> & Partial<Pick<NaukriJob, 'scoreCoverage' | 'scoreHits' | 'scoredBy' | 'scoreAtApproval'>> }) {
   if (job.score == null) return null;
   const cls = job.score >= 75 ? 'badge-approved' : job.score >= 50 ? 'badge-queued' : 'badge-seen';
+  const hits = job.scoreHits || [];
+  const skipped = hits.filter(h => h.skipped);
+  const by = job.scoredBy;
   return (
-    <HoverCard align="left" width={300}
+    <HoverCard align="left" width={320}
       trigger={<span className={`badge ${cls}`} style={{ fontWeight: 600, minWidth: 30, justifyContent: 'center' }}>{job.score}</span>}>
-      <div style={{ fontWeight: 600, marginBottom: 6 }}>Fit {job.score}/100</div>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>
+        Fit {job.score}/100
+        {job.scoreCoverage != null && <span style={{ fontWeight: 400, color: 'var(--text3)' }}> · judged on {job.scoreCoverage}% of the rules</span>}
+      </div>
       {(job.scoreReasons || []).length
         ? <ul style={{ margin: 0, paddingLeft: 16, color: 'var(--text2)' }}>{job.scoreReasons!.map((r, i) => <li key={i}>{r}</li>)}</ul>
         : <div style={{ color: 'var(--text2)' }}>Nothing stood out either way.</div>}
-      <div style={{ marginTop: 6, color: 'var(--text3)' }}>From your searches, skills, experience and expected pay in Configuration.</div>
+      {skipped.length > 0 && (
+        <div style={{ marginTop: 6, color: 'var(--text3)' }}>Skipped, no data: {skipped.map(h => h.name.toLowerCase()).join(', ')}.</div>
+      )}
+      {job.scoreAtApproval != null && job.scoreAtApproval !== job.score && (
+        <div style={{ marginTop: 6, color: 'var(--text2)' }}>Scored {job.scoreAtApproval} when it was approved.</div>
+      )}
+      <div style={{ marginTop: 6, color: 'var(--text3)' }}>
+        {by ? <>Scored by <a href={`/rules/${by.policyId}`} style={{ color: 'var(--accent)' }}>{by.name}{by.version ? ` v${by.version}` : ''}</a> (Rule engine).</>
+          : 'From your searches, skills, experience and expected pay in Configuration.'}
+      </div>
     </HoverCard>
   );
 }

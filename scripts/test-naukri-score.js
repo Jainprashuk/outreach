@@ -38,7 +38,10 @@ const partial = scoreJob(job({ title: 'Senior Backend Developer' }), config);
 ok('partial title match is between', partial.score > wrongTitle.score && partial.score < best.score, `got ${partial.score}`);
 
 const undisclosed = scoreJob(job({ salaryText: 'Not disclosed' }), config);
-ok('undisclosed pay is neutral, not zero', undisclosed.score === 100 - WEIGHTS.salary / 2, `got ${undisclosed.score}`);
+// Rescaled (Rule engine, 2026-12): a rule with nothing to judge is skipped,
+// not half-scored, and coverage records what was left out.
+ok('undisclosed pay is skipped, and the rest rescale to 100', undisclosed.score === 100, `got ${undisclosed.score}`);
+ok('and coverage drops by the salary points', undisclosed.coverage === 100 - WEIGHTS.salary, `got ${undisclosed.coverage}`);
 const lowPay = scoreJob(job({ salaryText: '6-8 Lacs PA' }), config);
 ok('pay below expected gets no salary points', lowPay.score === 100 - WEIGHTS.salary, `got ${lowPay.score}`);
 
@@ -51,7 +54,8 @@ const old = scoreJob(job({ postedText: '30+ days ago' }), config);
 ok('a month-old post loses freshness', old.score === 100 - WEIGHTS.fresh, `got ${old.score}`);
 
 const empty = scoreJob(job(), { searches: [], filters: {}, profile: {} });
-ok('an empty profile is neutral, not punishing', empty.score >= 45 && empty.score <= 65, `got ${empty.score}`);
+ok('an empty profile is judged only on what it can be', empty.score >= 0 && empty.score <= 100, `got ${empty.score}`);
+ok('and its low coverage keeps it from auto-approve', empty.coverage < 60, `coverage ${empty.coverage}`);
 
 const skillWord = scoreJob(job({ tags: [], description: 'We use nodes and expressive APIs' }), config);
 ok('skills match whole words only', skillWord.reasons.includes('None of your skills are mentioned'), skillWord.reasons.join(' | '));

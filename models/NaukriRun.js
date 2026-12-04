@@ -60,6 +60,10 @@ const naukriRunSchema = new mongoose.Schema({
     searches: { type: Number, default: 0 },
     // Harvest only: new jobs auto-approve moved straight to Waiting.
     autoApproved: { type: Number, default: 0 },
+    // Harvest only: new jobs that scored high enough but a policy rule said
+    // never auto-approve, or too little of the job could be judged (coverage).
+    autoBlockedByRule: { type: Number, default: 0 },
+    autoLowCoverage:   { type: Number, default: 0 },
     // Harvest only: listings read off Recommended jobs.
     recommended: { type: Number, default: 0 },
     // Apply only: AI calls made for live answers (capped per run), and how

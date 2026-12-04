@@ -128,11 +128,22 @@ const naukriJobSchema = new mongoose.Schema({
   questionnaire: { type: String, enum: [null, 'open', 'done'], default: null },
 
   // ── fit ────────────────────────────────────────────────────────────────────
-  // 0–100 from lib/naukriScore.js, recomputed on every harvest it appears in.
+  // 0–100 from the platform's scoring policy (lib/jobScore, Rule engine).
+  // Recomputed when a harvest sees the job again, but only while it is still
+  // pending: an approved or rejected job keeps the score it was decided on.
   // Sorts the inbox and gates auto-approve. Null for rows harvested before
   // scoring existed.
   score:        { type: Number, default: null },
   scoreReasons: { type: [String], default: [] },
+  // Share of the policy's graded points this job could be judged on (rules
+  // whose data the job lacked are skipped). Null before policies existed.
+  scoreCoverage: { type: Number, default: null },
+  // Per-rule points, for the score hover: [{ id, name, points, max, skipped }].
+  scoreHits:    { type: [mongoose.Schema.Types.Mixed], default: undefined },
+  // Which policy produced the score.
+  scoredBy:     { type: { _id: false, policyId: String, name: String, version: Number }, default: null },
+  // The score when it was approved (by you or auto-approve).
+  scoreAtApproval: { type: Number, default: null },
 
   // ── tidied out of the inbox ────────────────────────────────────────────────
   // Set when the inbox tidy rules (Configuration → Filters) cleared a job you

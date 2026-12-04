@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import type { ApplyMode, NaukriConfig } from '../../../lib/api';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { ApplyMode, NaukriConfig, ScoringPolicy } from '../../../lib/api';
 import { Card, Notice } from '../ui';
-import { updateNaukriConfigApi } from '../../../lib/api';
+import { scoringPoliciesApi, updateNaukriConfigApi } from '../../../lib/api';
 import { useToast } from '../../../context/ToastContext';
 import { usePlatform } from '../platform';
 
@@ -11,8 +12,9 @@ const MODES: Array<[ApplyMode, string]> = [['off', 'Off'], ['dry-run', 'Dry run'
 //
 // autoApproveEnabled is THE gate. While it is off — the default — nothing can be
 // applied to without you clicking Approve on that specific job. Turning it on
-// lets a harvest approve NEW jobs whose fit score reaches the threshold (never
-// predicted company-site ones); they wait in Waiting and go out on the
+// lets a harvest approve NEW jobs that pass the platform's scoring policy
+// (Rule engine: its minimum score, coverage and rules — the Default policy
+// never auto-approves predicted company-site jobs); they wait in Waiting and go out on the
 // schedule's Apply runs. It asks for a typed confirmation rather than a click:
 // an accidental toggle here has consequences an accidental toggle elsewhere
 // does not.
@@ -32,6 +34,21 @@ export default function ApplyCard({ config, onSaved }: {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  // The scoring policy that decides which jobs pass (Rule engine).
+  const [policy, setPolicy] = useState(config.scoringPolicy || null);
+  const [policies, setPolicies] = useState<ScoringPolicy[]>([]);
+  useEffect(() => { scoringPoliciesApi().then(r => setPolicies(r.policies)).catch(() => {}); }, []);
+  const minScore = policy?.autoApproveMinScore ?? a.autoApproveMinScore;
+  const choosePolicy = async (policyId: string) => {
+    setBusy(true); setMsg('');
+    try {
+      const r = await updateNaukriConfigApi({ scoringPolicyId: policyId });
+      setPolicy(r.config.scoringPolicy || null);
+      toast(`${label} now scores new jobs with ${r.config.scoringPolicy?.name || 'Default'}.`, 'success');
+      onSaved();
+    } catch (e: any) { toast(e?.message || 'Could not change the policy', 'error'); }
+    finally { setBusy(false); }
+  };
   const [scheduleApplies, setScheduleApplies] = useState(
     !!config.schedule.enabled && (config.schedule.runApply || (config.schedule.extraSlots || []).some(s => s.runApply)),
   );
@@ -150,14 +167,21 @@ export default function ApplyCard({ config, onSaved }: {
         between every job — a fixed interval is a signature.
       </div>
 
-      <label style={{ display: 'block', fontSize: 13, marginBottom: 12 }}>
-        <div style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 4 }}>Auto-approve jobs scoring at least</div>
-        <input type="number" min={50} max={100} style={{ width: 100 }}
-          value={a.autoApproveMinScore} onChange={e => set('autoApproveMinScore', Number(e.target.value))} />
-        <div style={{ color: 'var(--text2)', fontSize: 11, marginTop: 3 }}>
-          50–100. The fit score is on every inbox row — hover it to see why. Only used while auto-approve is on.
+      <div style={{ fontSize: 13, marginBottom: 12 }}>
+        <div style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 4 }}>Scoring policy</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select aria-label={`Scoring policy for ${label}`} style={{ minWidth: 200 }} disabled={busy || !policies.length}
+            value={policy?.id || 'default'} onChange={e => choosePolicy(e.target.value)}>
+            {(policies.length ? policies : [{ id: policy?.id || 'default', name: policy?.name || 'Default' } as ScoringPolicy])
+              .map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <Link to={`/rules/${policy?.id || 'default'}`} className="btn btn-xs">Edit in Rule engine</Link>
         </div>
-      </label>
+        <div style={{ color: 'var(--text2)', fontSize: 11, marginTop: 3 }}>
+          Auto-approves at a score of {minScore}+ with coverage of {policy?.minCoverage ?? 0}%+, unless one of its rules holds the job back.
+          The fit score is on every inbox row — hover it to see why. Only used while auto-approve is on.
+        </div>
+      </div>
 
       <button className="btn btn-primary btn-sm" onClick={saveApply} disabled={busy} style={{ marginBottom: 16 }}>
         {busy ? 'Saving…' : 'Save apply settings'}
@@ -183,8 +207,8 @@ export default function ApplyCard({ config, onSaved }: {
           </div>
           <div style={{ color: 'var(--text2)', fontSize: 11, marginBottom: 8 }}>
             While off, nothing is applied to unless you approve that specific job. While on, each harvest
-            approves new jobs scoring {a.autoApproveMinScore}+ (never likely company-site ones, never duplicates you
-            already applied to or approved on another platform). They wait in
+            approves new jobs that pass {policy?.name || 'Default'} — scoring {minScore}+ (never ones its rules hold back,
+            never duplicates you already applied to or approved on another platform). They wait in
             Jobs → Waiting — where you can un-approve any — and go out on the schedule&apos;s Apply runs.
           </div>
           {a.autoApproveEnabled && !scheduleApplies && (

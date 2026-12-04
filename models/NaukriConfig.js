@@ -165,6 +165,9 @@ const siteSchemaFor = (id) => new mongoose.Schema({
     // Unused off Naukri (applyMode says it); kept so the shape matches.
     dryRun:   { type: Boolean, default: false },
   },
+  // Which scoring policy (Rule engine) scores this platform's new jobs:
+  // 'default' (built in, lib/jobScore/defaults.js) or a ScoringPolicy id.
+  scoringPolicyId: { type: String, default: 'default' },
 });
 
 const naukriConfigSchema = new mongoose.Schema({
@@ -366,6 +369,12 @@ const naukriConfigSchema = new mongoose.Schema({
     // application.
     dryRun:   { type: Boolean, default: false },
   },
+
+  // ── scoring ────────────────────────────────────────────────────────────────
+  // Which scoring policy (Rule engine) scores Naukri's new jobs: 'default'
+  // (built in, lib/jobScore/defaults.js) or a ScoringPolicy id. Other
+  // platforms keep theirs under platforms.<id>.scoringPolicyId.
+  scoringPolicyId: { type: String, default: 'default' },
 }, { timestamps: true });
 
 // Without the resume bytes: this runs on every overview read and worker

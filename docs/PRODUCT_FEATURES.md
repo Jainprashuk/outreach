@@ -172,3 +172,20 @@
 - **Status badges** — color-coded pill for contact / job status
 - **Button loading states** — spinner + disabled while async ops in flight
 - **Error recovery flows** — retry failed contacts (reset to queued + approved, restart job)
+
+---
+
+## 9. Rule engine (job scoring)
+
+Sidebar → **Rule engine** (`/rules`). Decides each harvested job's fit score (0–100) and whether it may be auto-approved.
+
+- **Policies.** A policy is a named set of rules plus the bar for auto-approve (minimum score, minimum coverage). The built-in **Default** policy lives in code (`lib/jobScore/defaults.js`), is read-only, and reproduces the old fit score; **Duplicate** makes an editable copy. Policies are stored in `ScoringPolicy`.
+- **Assignment.** Each job platform uses one policy (`scoringPolicyId` on its config), chosen on the Rule engine page or in Job Platforms → Configuration → Apply. A policy in use can't be deleted; a missing one falls back to Default.
+- **Rules.**
+  - *Graded* (title, skills, experience, freshness, salary): each earns part of its points. When a job lacks the data a rule needs, the rule is **skipped** and the rest are rescaled to 100. **Coverage** is the share of rule points that could be judged.
+  - *If–then*: conditions on title, company, location, tags, description, pay, experience, posting age, how the job was found, or company-site; effects are points (±100), *never auto-approve*, or a score cap.
+- **Auto-approve** (still switched on per platform, behind its typed confirmation) approves a new job when score ≥ the policy's minimum, coverage ≥ its minimum, no rule holds it back, and it isn't a duplicate of a role applied to or approved elsewhere.
+- **Simulate.** On a policy's page: pick a platform and one of your jobs to see the data as the scorer sees it (and why anything is missing), each rule's points, the arithmetic, the checks and the decision. *What-if* edits the job's values for the simulation only. Unsaved edits are simulated; nothing is written.
+- **Stability.** Saving a policy never rescores existing jobs. A job is rescored when a harvest sees it again only while it is still pending; approved and rejected jobs keep their score (`scoreAtApproval` records it). Each job stores which policy and version scored it.
+- **Migration.** `scripts/migrate-scoring-policies.js --env=prod [--execute]` moves each platform's old minimum score (if not 80) into a "Default · auto at N" policy.
+- **Tests.** `scripts/test-naukri-score.js`, `scripts/test-job-scoring.js` (pure), `scripts/test-scoring-policies.js` (dev DB).

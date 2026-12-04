@@ -9,6 +9,8 @@ import Recruiters from './pages/Recruiters';
 import Companies from './pages/Companies';
 import Library from './pages/Library';
 import JobPlatforms from './pages/JobPlatforms';
+import RuleEngine from './pages/RuleEngine';
+import RulePolicy from './pages/RulePolicy';
 import Jobs from './pages/Jobs';
 import CampaignsRouter from './pages/campaigns/CampaignsRouter';
 import Interviews from './pages/Interviews';
@@ -113,6 +115,8 @@ export default function App() {
       <Route path="/library" element={owner(<LibraryOnly><Library /></LibraryOnly>)} />
       <Route path="/jobs" element={owner(<Jobs />)} />
       <Route path="/job-platforms" element={owner(<JobPlatforms />)} />
+      <Route path="/rules" element={owner(<RuleEngine />)} />
+      <Route path="/rules/:id" element={owner(<RulePolicy />)} />
       {/* The old Naukri page: same page, Naukri selected (a ?platform= from a
           notification link wins). */}
       <Route path="/naukri" element={<NaukriRedirect />} />
