@@ -169,7 +169,7 @@ function Calc({ res }: { res: SimulateResult }) {
             {scale.map(h => (
               <tr key={h.id} className={h.skipped ? 'skip' : ''}>
                 <td>{h.name}</td>
-                <td>{h.skipped ? (h.skipReason === 'notSent' ? `Skipped: ${res.platform.label} doesn't send this` : 'Skipped: not stated on this job') : h.why}</td>
+                <td>{h.skipped ? (h.skipReason === 'notSent' ? `Skipped: ${res.platform.label} doesn't send this` : `Skipped: ${h.skipWhy || 'nothing to judge'}`) : h.why}</td>
                 <td className="r">{h.skipped ? '—' : `${h.points} / ${h.max}`}</td>
               </tr>
             ))}

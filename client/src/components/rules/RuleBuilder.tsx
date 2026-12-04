@@ -73,7 +73,23 @@ export default function RuleBuilder({ policy, readOnly, sends, onChange }: {
             <span className="rx-pts" style={{ textAlign: 'left' }}>{r.points}</span>
           </span>
         </label>
-        {r.measure === 'titleMatch' && <div className="rx-row">{numIn('recommendedFloorPct', 'Recommended job, at least %', 0, 100)}{numIn('recruiterPct', 'Recruiter picked you, %', 0, 100)}</div>}
+        {r.measure === 'titleMatch' && (
+          <>
+            <label className="form-label" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Title terms
+              <textarea rows={2} value={p.terms || ''} disabled={readOnly} placeholder="frontend, front-end, backend, full stack, react, node, software engineer"
+                onChange={e => setP('terms', e.target.value)} style={{ width: '100%', resize: 'vertical' }} />
+              <span className="rx-hint" style={{ fontWeight: 400 }}>
+                Comma-separated. A job scores by the share of a term's words found in its title — "full stack engineer" fully matches
+                "Full Stack Engineer", half-matches "Full Stack Developer". Needed on Wellfound and Cutshort, which have no saved searches. Up to 30.
+              </span>
+            </label>
+            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+              <input type="checkbox" checked={p.useSearches !== false} disabled={readOnly} onChange={e => setP('useSearches', e.target.checked)} />
+              Also compare with the platform's saved searches and "title must include" filter
+            </label>
+            <div className="rx-row">{numIn('recommendedFloorPct', 'Recommended job, at least %', 0, 100)}{numIn('recruiterPct', 'Recruiter picked you, %', 0, 100)}</div>
+          </>
+        )}
         {r.measure === 'skillsMatch' && <div className="rx-row">{numIn('fullAt', 'Skills needed for full points', 1, 20)}</div>}
         {r.measure === 'experienceFit' && <div className="rx-row">{numIn('nearYears', 'Counts as close within (yrs)', 0, 5)}{numIn('nearPct', 'Close gets %', 0, 100)}</div>}
         {r.measure === 'salaryFit' && <div className="rx-row">{numIn('belowPct', 'Below expected gets %', 0, 100)}</div>}

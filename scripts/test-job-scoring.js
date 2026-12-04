@@ -86,6 +86,35 @@ ok('a policy needs a name', cleanPolicy({ rules: [] }).errors.some(e => /name/.t
 const v7 = cleanPolicy({ name: 'x', rules: [{ kind: 'condition', name: 'r', when: [{ field: 'title', op: 'containsAny', value: Array.from({ length: 40 }, (_, i) => 'w' + i).join(',') }], then: {} }] });
 ok('too many words is refused', v7.errors.some(e => /at most 30 words/.test(e)));
 
+console.log('\ntitle terms on the rule');
+const noSearches = { ...ctx, searches: [], filters: {} };
+const wf = { title: 'Front-end Engineer', company: 'Taskade', tags: ['Software Engineer'], postedText: 'Just now', origins: ['recommended'], platformLabel: 'Wellfound' };
+const withTerms = (params) => { const p = defaultPolicyCopy(); Object.assign(p.rules.find(r => r.id === 'title').params, params); return p; };
+const skippedTitle = scoreJob(wf, noSearches, DEFAULT_POLICY).hits.find(h => h.id === 'title');
+ok('no searches and no rule terms: title is skipped', skippedTitle.skipped, JSON.stringify(skippedTitle));
+ok('and says it is your settings, not the job', /no title terms/.test(skippedTitle.skipWhy), skippedTitle.skipWhy);
+const t1 = scoreJob(wf, noSearches, withTerms({ terms: 'front-end, full stack, backend' })).hits.find(h => h.id === 'title');
+ok('rule terms are used when the platform has no searches', !t1.skipped && t1.points === 35, JSON.stringify(t1));
+ok('"front-end" matches "Front-end Engineer"', /front-end/.test(t1.why), t1.why);
+const t2 = scoreJob({ ...full(), title: 'Data Engineer', origins: ['search'] }, ctx, withTerms({ terms: 'data engineer', useSearches: false })).hits.find(h => h.id === 'title');
+ok('useSearches off ignores the saved searches', t2.points === 35 && /data engineer/.test(t2.why), JSON.stringify(t2));
+const t3 = scoreJob({ ...full(), title: 'Backend Engineer' }, ctx, withTerms({ terms: 'react developer' })).hits.find(h => h.id === 'title');
+ok('rule terms add to the saved searches by default', t3.points === 35, JSON.stringify(t3));
+const vt = cleanPolicy({ name: 'x', rules: [{ kind: 'scale', measure: 'titleMatch', name: 't', points: 30, params: { terms: Array.from({ length: 40 }, (_, i) => 'w' + i).join(','), useSearches: false } }] });
+ok('validator keeps up to 30 title terms and the switch', vt.policy.rules[0].params.terms.split(', ').length === 30 && vt.policy.rules[0].params.useSearches === false);
+const skillsSkip = scoreJob(full(), { ...ctx, profile: { ...ctx.profile, skills: [] } }, DEFAULT_POLICY).hits.find(h => h.id === 'skills');
+ok('skills skip names the profile', /profile has no skills/.test(skillsSkip.skipWhy), skillsSkip.skipWhy);
+const paySkip = scoreJob(full({ salaryText: 'Not disclosed' }), ctx, DEFAULT_POLICY).hits.find(h => h.id === 'salary');
+ok('pay skip names the job', /not stated on this job/.test(paySkip.skipWhy), paySkip.skipWhy);
+
+console.log('\npay parsing');
+const { parseSalaryLpa: lpa } = require('../lib/naukriFilters');
+for (const [t, want] of [['10-20 Lacs PA', 10], ['50,000-3 Lacs PA', 0.5], ['1-1.25 Cr PA', 100], ['4-9 Lacs PA (Including Variable: 8.0%)', 4],
+  ['₹8L – ₹12L • No equity', 8], ['$20k – $32k', 17], ['$120k – $180k', 102], ['د.إ84k – د.إ120k', 19.32], ['₹10,000 – ₹20,000', 0.1],
+  ['0.5% – 4.0%', null], ['No equity', null], ['Not disclosed', null], ['₹40,000 per month', 4.8]]) {
+  ok(`"${t}" → ${want}`, lpa(t) === want, `got ${lpa(t)}`);
+}
+
 console.log('\nDefault policy');
 ok('is frozen', Object.isFrozen(DEFAULT_POLICY));
 ok('copies are independent', (() => { const c = defaultPolicyCopy(); c.rules[0].points = 1; return DEFAULT_POLICY.rules[0].points === 35; })());

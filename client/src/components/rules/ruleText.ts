@@ -56,7 +56,13 @@ const words = (v: string) => v.split(',').map(s => s.trim()).filter(Boolean);
 export function scaleSentence(r: ScaleRule) {
   const p = r.params || {};
   switch (r.measure) {
-    case 'titleMatch': return `Share of your search words in the title · recommended jobs get at least ${p.recommendedFloorPct ?? 50}%, recruiter-picked ${p.recruiterPct ?? 100}%`;
+    case 'titleMatch': {
+      const own = (p.terms || '').split(',').map(s => s.trim()).filter(Boolean);
+      const source = own.length
+        ? `Compared with ${own.slice(0, 4).join(', ')}${own.length > 4 ? ` +${own.length - 4}` : ''}${p.useSearches === false ? '' : ' and your saved searches'}`
+        : p.useSearches === false ? 'No title terms set — this rule is always skipped' : 'Compared with your saved searches and title filter';
+      return `${source} · recommended jobs get at least ${p.recommendedFloorPct ?? 50}%, recruiter-picked ${p.recruiterPct ?? 100}%`;
+    }
     case 'skillsMatch': return `Full points when ${p.fullAt ?? 5} of your skills appear in the title, tags or description`;
     case 'experienceFit': return `Full when your years are in their range · within ${p.nearYears ?? 1} yr gets ${p.nearPct ?? 50}%`;
     case 'freshness': return `${(p.bands || []).map(b => `≤${b.days}d ${b.pct}%`).join(' · ')} · older 0%`;

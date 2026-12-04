@@ -3203,7 +3203,10 @@ export interface RuleCondition { field: RuleField; op: RuleOp; value: string }
 export interface ScaleRule {
   id: string; kind: 'scale'; measure: ScoringMeasure; name: string; enabled: boolean; points: number;
   params: {
-    recommendedFloorPct?: number; recruiterPct?: number; fullAt?: number; nearYears?: number; nearPct?: number;
+    recommendedFloorPct?: number; recruiterPct?: number;
+    /** titleMatch: the rule's own title terms (comma-separated) and whether the platform's searches count too. */
+    terms?: string; useSearches?: boolean;
+    fullAt?: number; nearYears?: number; nearPct?: number;
     bands?: Array<{ days: number; pct: number }>; belowPct?: number;
   };
 }
@@ -3223,7 +3226,7 @@ export interface ScoringPlatform { id: PlatformId; label: string; sends: Platfor
 export type MissingWhy = 'notSent' | 'notStated' | null;
 export interface ScoreHit {
   id: string; name: string; kind: 'scale' | 'condition'; points: number; max?: number; skipped?: boolean;
-  skipReason?: 'notSent' | 'notStated'; why: string | null; blockAuto?: boolean; capScore?: number | null;
+  skipReason?: 'notSent' | 'other'; skipWhy?: string; why: string | null; blockAuto?: boolean; capScore?: number | null;
 }
 export type SimDecision = 'auto' | 'inbox' | 'lowCoverage' | 'held' | 'duplicate' | 'switchOff';
 export interface SimulateResult {

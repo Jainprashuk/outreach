@@ -257,7 +257,7 @@ router.post('/simulate', async (req, res) => {
     const hits = result.hits.map(h => {
       if (!h.skipped) return h;
       const f = SKIP_FIELD[(ruleById[h.id] || {}).measure];
-      return { ...h, skipReason: f && !platformSends[f] ? 'notSent' : 'notStated' };
+      return { ...h, skipReason: f && !platformSends[f] ? 'notSent' : 'other' };
     });
 
     res.json({
