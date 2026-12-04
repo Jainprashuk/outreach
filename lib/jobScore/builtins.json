@@ -1,0 +1,1400 @@
+[
+  {
+    "id": "builtin-full",
+    "name": "Default · Naukri + Cutshort",
+    "platforms": [
+      "naukri",
+      "cutshort"
+    ],
+    "description": "Grades title, skills, experience and freshness (always sent); treats pay and seniority as hard bonuses/blocks so undisclosed pay can't inflate scores.",
+    "version": 1,
+    "autoApproveMinScore": 65,
+    "minCoverage": 90,
+    "rules": [
+      {
+        "id": "title",
+        "name": "Title matches your searches",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "titleMatch",
+        "points": 30,
+        "params": {
+          "recommendedFloorPct": 25,
+          "recruiterPct": 100,
+          "terms": "",
+          "useSearches": true
+        }
+      },
+      {
+        "id": "skills",
+        "name": "Skills match",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "skillsMatch",
+        "points": 35,
+        "params": {
+          "fullAt": 4
+        }
+      },
+      {
+        "id": "exp",
+        "name": "Experience fits",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "experienceFit",
+        "points": 25,
+        "params": {
+          "nearYears": 1,
+          "nearPct": 50
+        }
+      },
+      {
+        "id": "fresh",
+        "name": "Posted recently",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "freshness",
+        "points": 10,
+        "params": {
+          "bands": [
+            {
+              "days": 2,
+              "pct": 100
+            },
+            {
+              "days": 5,
+              "pct": 75
+            },
+            {
+              "days": 10,
+              "pct": 40
+            },
+            {
+              "days": 21,
+              "pct": 15
+            }
+          ]
+        }
+      },
+      {
+        "id": "salary",
+        "name": "Pay meets expectation",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "salaryFit",
+        "points": 0,
+        "params": {
+          "belowPct": 0
+        }
+      },
+      {
+        "id": "external",
+        "name": "Employer usually applies on its own site",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "likelyExternal",
+            "op": "isTrue",
+            "value": ""
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "agency",
+        "name": "Staffing / placement agency",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "placement, placements, staffing, manpower, recruitment, recruiters, hr solutions, hr services, talent solutions"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "target",
+        "name": "Title is not one of my roles",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsNone",
+            "value": "frontend, front end, front-end, backend, back end, back-end, full stack, fullstack, full-stack, react, reactjs, react.js, node, nodejs, node.js, angular, next.js, nextjs, python, django, javascript, typescript, mern, ui, web, software engineer, software developer, sde, application developer, product engineer"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "roletype",
+        "name": "Not my kind of role",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "intern, internship, trainee, sales, marketing, support, helpdesk, customer, bpo, business development, hr, recruiter, teacher, trainer, faculty, content writer, designer, qa, tester, testing, sdet, data analyst, data scientist, data engineer, machine learning, devops, sre, network"
+          }
+        ],
+        "then": {
+          "points": -40,
+          "blockAuto": true,
+          "capScore": 30
+        }
+      },
+      {
+        "id": "stack",
+        "name": "Different tech stack",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "java, .net, dotnet, c#, php, laravel, wordpress, salesforce, sap, abap, android, ios, flutter, swift, kotlin, golang, ruby, rails, magento, shopify, servicenow, mainframe, cobol, embedded, unity"
+          }
+        ],
+        "then": {
+          "points": -30,
+          "blockAuto": false,
+          "capScore": 40
+        }
+      },
+      {
+        "id": "senior",
+        "name": "Too senior for 2 yrs",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "senior, sr, sr., lead, principal, staff, architect, manager, head, director, vp, sde 3, sde-3, sde iii, engineer iii, software engineer 3"
+          }
+        ],
+        "then": {
+          "points": -30,
+          "blockAuto": false,
+          "capScore": 50
+        }
+      },
+      {
+        "id": "junior",
+        "name": "Right level (SDE 1/2, junior)",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "sde 1, sde-1, sde i, sde 2, sde-2, sde ii, junior, jr, associate software engineer, software engineer i, software engineer ii, software engineer 1, software engineer 2"
+          }
+        ],
+        "then": {
+          "points": 5,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "recruiter",
+        "name": "A recruiter reached out",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recruiter"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "exp4",
+        "name": "Needs 4+ years",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "experienceMin",
+            "op": "gte",
+            "value": "4"
+          }
+        ],
+        "then": {
+          "points": -20,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "exp6",
+        "name": "Needs 6+ years",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "experienceMin",
+            "op": "gte",
+            "value": "6"
+          }
+        ],
+        "then": {
+          "points": -20,
+          "blockAuto": true,
+          "capScore": 40
+        }
+      },
+      {
+        "id": "fresher",
+        "name": "Fresher-only role (likely low pay)",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "experienceMax",
+            "op": "lte",
+            "value": "1"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "paygood",
+        "name": "Pays my expected or more",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "salaryLpa",
+            "op": "gte",
+            "value": "10"
+          }
+        ],
+        "then": {
+          "points": 8,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "paylow",
+        "name": "Clearly underpaid",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "salaryLpa",
+            "op": "lte",
+            "value": "6"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "stale",
+        "name": "Posted 30+ days ago",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "postedAgeDays",
+            "op": "gte",
+            "value": "30"
+          }
+        ],
+        "then": {
+          "points": -15,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "oldrec",
+        "name": "Old recommendation",
+        "enabled": true,
+        "kind": "condition",
+        "match": "all",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recommended"
+          },
+          {
+            "field": "postedAgeDays",
+            "op": "gte",
+            "value": "14"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "terms",
+        "name": "Bond / walk-in / night shift",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "description",
+            "op": "containsAny",
+            "value": "bond, service agreement, walk-in, walk in, walkin, night shift, rotational shift, rotational shifts"
+          }
+        ],
+        "then": {
+          "points": -15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "contract",
+        "name": "Contract / C2H",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "anyText",
+            "op": "containsAny",
+            "value": "contract to hire, c2h, contractual, contract role, freelance"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "service",
+        "name": "Service / outsourcing company",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "tcs, tata consultancy, infosys, wipro, cognizant, accenture, capgemini, hcl, hcltech, tech mahindra, ltimindtree, mphasis, hexaware, persistent, birlasoft, coforge"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "dream",
+        "name": "Companies I want",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "razorpay, zerodha, cred, swiggy, zomato, atlassian, postman, browserstack, groww, meesho"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      }
+    ]
+  },
+  {
+    "id": "builtin-hirist",
+    "name": "Default · Hirist",
+    "platforms": [
+      "hirist"
+    ],
+    "description": "No descriptions: leans on reliable tags and the experience range; pay only as a bonus/block.",
+    "version": 1,
+    "autoApproveMinScore": 75,
+    "minCoverage": 90,
+    "rules": [
+      {
+        "id": "title",
+        "name": "Title matches your searches",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "titleMatch",
+        "points": 30,
+        "params": {
+          "recommendedFloorPct": 15,
+          "recruiterPct": 100,
+          "terms": "frontend, front end, ui developer, ui engineer, react, react.js, reactjs, next.js, nextjs, angular, typescript, web developer, backend, back end, node, node.js, nodejs, python, django, full stack, fullstack, mern, software engineer, software engineers, software developer, software development engineer, sde, product engineer, application developer",
+          "useSearches": true
+        }
+      },
+      {
+        "id": "skills",
+        "name": "Skills match (tags)",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "skillsMatch",
+        "points": 30,
+        "params": {
+          "fullAt": 1
+        }
+      },
+      {
+        "id": "exp",
+        "name": "Experience fits",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "experienceFit",
+        "points": 30,
+        "params": {
+          "nearYears": 1,
+          "nearPct": 50
+        }
+      },
+      {
+        "id": "fresh",
+        "name": "Posted recently",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "freshness",
+        "points": 10,
+        "params": {
+          "bands": [
+            {
+              "days": 2,
+              "pct": 100
+            },
+            {
+              "days": 5,
+              "pct": 75
+            },
+            {
+              "days": 10,
+              "pct": 40
+            },
+            {
+              "days": 21,
+              "pct": 15
+            }
+          ]
+        }
+      },
+      {
+        "id": "salary",
+        "name": "Pay meets expectation",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "salaryFit",
+        "points": 0,
+        "params": {
+          "belowPct": 0
+        }
+      },
+      {
+        "id": "agency",
+        "name": "Staffing / placement agency",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "placement, placements, staffing, manpower, recruitment, recruiters, hr solutions, hr services, talent solutions"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "target",
+        "name": "Title is not one of my roles",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsNone",
+            "value": "frontend, front end, front-end, backend, back end, back-end, full stack, fullstack, full-stack, react, reactjs, react.js, node, nodejs, node.js, angular, next.js, nextjs, python, django, javascript, typescript, mern, ui, web, software engineer, software developer, sde, application developer, product engineer"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "roletype",
+        "name": "Not my kind of role",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "intern, internship, trainee, sales, marketing, support, helpdesk, customer, bpo, business development, hr, recruiter, teacher, trainer, faculty, content writer, designer, qa, tester, testing, sdet, data analyst, data scientist, data engineer, machine learning, devops, sre, network"
+          }
+        ],
+        "then": {
+          "points": -40,
+          "blockAuto": true,
+          "capScore": 30
+        }
+      },
+      {
+        "id": "stack",
+        "name": "Different tech stack",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "java, .net, dotnet, c#, php, laravel, wordpress, salesforce, sap, abap, android, ios, flutter, swift, kotlin, golang, ruby, rails, magento, shopify, servicenow, mainframe, cobol, embedded, unity"
+          }
+        ],
+        "then": {
+          "points": -30,
+          "blockAuto": false,
+          "capScore": 40
+        }
+      },
+      {
+        "id": "senior",
+        "name": "Too senior for 2 yrs",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "senior, sr, sr., lead, principal, staff, architect, manager, head, director, vp, sde 3, sde-3, sde iii, engineer iii, software engineer 3"
+          }
+        ],
+        "then": {
+          "points": -30,
+          "blockAuto": false,
+          "capScore": 50
+        }
+      },
+      {
+        "id": "junior",
+        "name": "Right level (SDE 1/2, junior)",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "sde 1, sde-1, sde i, sde 2, sde-2, sde ii, junior, jr, associate software engineer, software engineer i, software engineer ii, software engineer 1, software engineer 2"
+          }
+        ],
+        "then": {
+          "points": 5,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "recruiter",
+        "name": "A recruiter reached out",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recruiter"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "exp4",
+        "name": "Needs 4+ years",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "experienceMin",
+            "op": "gte",
+            "value": "4"
+          }
+        ],
+        "then": {
+          "points": -20,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "exp6",
+        "name": "Needs 6+ years",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "experienceMin",
+            "op": "gte",
+            "value": "6"
+          }
+        ],
+        "then": {
+          "points": -20,
+          "blockAuto": true,
+          "capScore": 40
+        }
+      },
+      {
+        "id": "fresher",
+        "name": "Fresher-only role (likely low pay)",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "experienceMax",
+            "op": "lte",
+            "value": "1"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "paygood",
+        "name": "Pays my expected or more",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "salaryLpa",
+            "op": "gte",
+            "value": "10"
+          }
+        ],
+        "then": {
+          "points": 8,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "paylow",
+        "name": "Clearly underpaid",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "salaryLpa",
+            "op": "lte",
+            "value": "6"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "stale",
+        "name": "Posted 30+ days ago",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "postedAgeDays",
+            "op": "gte",
+            "value": "30"
+          }
+        ],
+        "then": {
+          "points": -15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "oldrec",
+        "name": "Old recommendation",
+        "enabled": true,
+        "kind": "condition",
+        "match": "all",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recommended"
+          },
+          {
+            "field": "postedAgeDays",
+            "op": "gte",
+            "value": "14"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "service",
+        "name": "Service / outsourcing company",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "tcs, tata consultancy, infosys, wipro, cognizant, accenture, capgemini, hcl, hcltech, tech mahindra, ltimindtree, mphasis, hexaware, persistent, birlasoft, coforge"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "dream",
+        "name": "Companies I want",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "razorpay, zerodha, cred, swiggy, zomato, atlassian, postman, browserstack, groww, meesho"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      }
+    ]
+  },
+  {
+    "id": "builtin-instahyre",
+    "name": "Default · Instahyre",
+    "platforms": [
+      "instahyre"
+    ],
+    "description": "Only title, company, location and tags exist: scores on title and tags, gates seniority by title words, rewards recruiter outreach.",
+    "version": 1,
+    "autoApproveMinScore": 75,
+    "minCoverage": 100,
+    "rules": [
+      {
+        "id": "title",
+        "name": "Title matches your searches",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "titleMatch",
+        "points": 50,
+        "params": {
+          "recommendedFloorPct": 25,
+          "recruiterPct": 100,
+          "terms": "frontend, front end, ui developer, ui engineer, react, react.js, reactjs, next.js, nextjs, angular, typescript, web developer, backend, back end, node, node.js, nodejs, python, django, full stack, fullstack, mern, software engineer, software engineers, software developer, software development engineer, sde, product engineer, application developer",
+          "useSearches": true
+        }
+      },
+      {
+        "id": "skills",
+        "name": "Skills match (tags)",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "skillsMatch",
+        "points": 50,
+        "params": {
+          "fullAt": 2
+        }
+      },
+      {
+        "id": "exp",
+        "name": "Experience fits",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "experienceFit",
+        "points": 0,
+        "params": {
+          "nearYears": 1,
+          "nearPct": 50
+        }
+      },
+      {
+        "id": "fresh",
+        "name": "Posted recently",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "freshness",
+        "points": 0,
+        "params": {
+          "bands": [
+            {
+              "days": 2,
+              "pct": 100
+            },
+            {
+              "days": 5,
+              "pct": 75
+            },
+            {
+              "days": 10,
+              "pct": 40
+            },
+            {
+              "days": 21,
+              "pct": 15
+            }
+          ]
+        }
+      },
+      {
+        "id": "salary",
+        "name": "Pay meets expectation",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "salaryFit",
+        "points": 0,
+        "params": {
+          "belowPct": 0
+        }
+      },
+      {
+        "id": "target",
+        "name": "Title is not one of my roles",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsNone",
+            "value": "frontend, front end, ui developer, ui engineer, react, react.js, reactjs, next.js, nextjs, angular, typescript, web developer, backend, back end, node, node.js, nodejs, python, django, full stack, fullstack, mern, software engineer, software engineers, software developer, software development engineer, sde, product engineer, application developer"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "roletype",
+        "name": "Not my kind of role",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "intern, internship, trainee, sales, marketing, helpdesk, customer, bpo, business, hr, recruiter, teacher, trainer, faculty, content writer, designer, qa, tester, testing, sdet, machine learning, devops, sre, network"
+          }
+        ],
+        "then": {
+          "points": -40,
+          "blockAuto": true,
+          "capScore": 30
+        }
+      },
+      {
+        "id": "stack",
+        "name": "Different tech stack",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "java, .net, dotnet, c#, php, laravel, wordpress, salesforce, sap, abap, android, ios, flutter, swift, kotlin, golang, ruby, rails, magento, shopify, servicenow, mainframe, cobol, embedded, unity"
+          }
+        ],
+        "then": {
+          "points": -30,
+          "blockAuto": false,
+          "capScore": 40
+        }
+      },
+      {
+        "id": "senior",
+        "name": "Too senior for 2 yrs",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "senior, sr, sr., lead, architect, manager, head, director, vp, sde 3, sde-3, sde iii, engineer iii, software engineer 3"
+          }
+        ],
+        "then": {
+          "points": -30,
+          "blockAuto": false,
+          "capScore": 50
+        }
+      },
+      {
+        "id": "junior",
+        "name": "Right level (SDE 1/2, junior)",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "sde 1, sde-1, sde i, sde 2, sde-2, sde ii, junior, jr, associate software engineer, software engineer i, software engineer ii, software engineer 1, software engineer 2"
+          }
+        ],
+        "then": {
+          "points": 5,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "recruiter",
+        "name": "A recruiter reached out",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recruiter"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "service",
+        "name": "Service / outsourcing company",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "tcs, tata consultancy, infosys, wipro, cognizant, accenture, capgemini, hcl, hcltech, tech mahindra, ltimindtree, mphasis, hexaware, persistent, birlasoft, coforge"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "dream",
+        "name": "Companies I want",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "razorpay, zerodha, cred, swiggy, zomato, atlassian, postman, browserstack, groww, meesho"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      }
+    ]
+  },
+  {
+    "id": "builtin-wellfound",
+    "name": "Default · Wellfound",
+    "platforms": [
+      "wellfound"
+    ],
+    "description": "Tags and description are useless here: scores on title terms, freshness and pay; never auto-approves without disclosed pay.",
+    "version": 1,
+    "autoApproveMinScore": 75,
+    "minCoverage": 80,
+    "rules": [
+      {
+        "id": "title",
+        "name": "Title matches your title terms",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "titleMatch",
+        "points": 45,
+        "params": {
+          "recommendedFloorPct": 0,
+          "recruiterPct": 100,
+          "terms": "frontend, front end, ui developer, ui engineer, react, react.js, reactjs, next.js, nextjs, angular, typescript, web developer, backend, back end, node, node.js, nodejs, python, django, full stack, fullstack, mern, software engineer, software engineers, software developer, software development engineer, sde, product engineer, application developer",
+          "useSearches": true
+        }
+      },
+      {
+        "id": "skills",
+        "name": "Skills match",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "skillsMatch",
+        "points": 0,
+        "params": {
+          "fullAt": 5
+        }
+      },
+      {
+        "id": "exp",
+        "name": "Experience fits",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "experienceFit",
+        "points": 0,
+        "params": {
+          "nearYears": 1,
+          "nearPct": 50
+        }
+      },
+      {
+        "id": "fresh",
+        "name": "Posted recently",
+        "enabled": true,
+        "kind": "scale",
+        "measure": "freshness",
+        "points": 20,
+        "params": {
+          "bands": [
+            {
+              "days": 2,
+              "pct": 100
+            },
+            {
+              "days": 5,
+              "pct": 75
+            },
+            {
+              "days": 10,
+              "pct": 40
+            },
+            {
+              "days": 21,
+              "pct": 15
+            }
+          ]
+        }
+      },
+      {
+        "id": "salary",
+        "name": "Pay meets expectation",
+        "enabled": false,
+        "kind": "scale",
+        "measure": "salaryFit",
+        "points": 35,
+        "params": {
+          "belowPct": 20
+        }
+      },
+      {
+        "id": "target",
+        "name": "Title is not one of my roles",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsNone",
+            "value": "frontend, front end, front-end, backend, back end, back-end, full stack, fullstack, full-stack, react, reactjs, react.js, node, nodejs, node.js, angular, next.js, nextjs, python, django, javascript, typescript, mern, ui, web, software engineer, software developer, sde, application developer, product engineer"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "roletype",
+        "name": "Not my kind of role",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "intern, internship, trainee, sales, marketing, helpdesk, customer, bpo, business, hr, recruiter, teacher, faculty, content writer, designer, qa, tester, testing, sdet, machine learning, devops, sre, network"
+          }
+        ],
+        "then": {
+          "points": -40,
+          "blockAuto": true,
+          "capScore": 30
+        }
+      },
+      {
+        "id": "stack",
+        "name": "Different tech stack",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "java, .net, dotnet, c#, php, laravel, wordpress, salesforce, sap, abap, android, ios, flutter, swift, kotlin, golang, ruby, rails, magento, shopify, servicenow, mainframe, cobol, embedded, unity"
+          }
+        ],
+        "then": {
+          "points": -20,
+          "blockAuto": false,
+          "capScore": 40
+        }
+      },
+      {
+        "id": "senior",
+        "name": "Too senior for 2 yrs",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "senior, sr, sr., lead, staff, architect, manager, head, director, vp, sde 3, sde-3, sde iii, engineer iii, software engineer 3"
+          }
+        ],
+        "then": {
+          "points": -25,
+          "blockAuto": false,
+          "capScore": 50
+        }
+      },
+      {
+        "id": "junior",
+        "name": "Right level (SDE 1/2, junior)",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "title",
+            "op": "containsAny",
+            "value": "sde 1, sde-1, sde i, sde 2, sde-2, sde ii, junior, jr, associate software engineer, software engineer i, software engineer ii, software engineer 1, software engineer 2"
+          }
+        ],
+        "then": {
+          "points": 20,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "recruiter",
+        "name": "A recruiter reached out",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recruiter"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "stale",
+        "name": "Posted 30+ days ago",
+        "enabled": true,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "postedAgeDays",
+            "op": "gte",
+            "value": "30"
+          }
+        ],
+        "then": {
+          "points": -15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "oldrec",
+        "name": "Old recommendation",
+        "enabled": true,
+        "kind": "condition",
+        "match": "all",
+        "when": [
+          {
+            "field": "origin",
+            "op": "is",
+            "value": "recommended"
+          },
+          {
+            "field": "postedAgeDays",
+            "op": "gte",
+            "value": "14"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": true,
+          "capScore": null
+        }
+      },
+      {
+        "id": "service",
+        "name": "Service / outsourcing company",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "tcs, tata consultancy, infosys, wipro, cognizant, accenture, capgemini, hcl, hcltech, tech mahindra, ltimindtree, mphasis, hexaware, persistent, birlasoft, coforge"
+          }
+        ],
+        "then": {
+          "points": -10,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "dream",
+        "name": "Companies I want",
+        "enabled": false,
+        "kind": "condition",
+        "match": "any",
+        "when": [
+          {
+            "field": "company",
+            "op": "containsAny",
+            "value": "razorpay, zerodha, cred, swiggy, zomato, atlassian, postman, browserstack, groww, meesho"
+          }
+        ],
+        "then": {
+          "points": 15,
+          "blockAuto": false,
+          "capScore": null
+        }
+      },
+      {
+        "id": "rej45is",
+        "name": "Pay is good",
+        "enabled": true,
+        "kind": "condition",
+        "match": "all",
+        "when": [
+          {
+            "field": "salaryLpa",
+            "op": "gte",
+            "value": "8"
+          }
+        ],
+        "then": {
+          "points": 20,
+          "blockAuto": false,
+          "capScore": null
+        }
+      }
+    ]
+  }
+]

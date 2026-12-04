@@ -7,7 +7,7 @@ import {
 
 // The Rules tab of a policy: the auto-approve bar, the graded rules (scaled to
 // 100 together) and the if–then rules (added after). Edits a draft; the page
-// owns saving. `readOnly` for the built-in Default.
+// owns saving. `readOnly` for the built-in defaults.
 export default function RuleBuilder({ policy, readOnly, sends, onChange }: {
   policy: ScoringPolicy; readOnly: boolean;
   sends: Partial<Record<PlatformId, PlatformSends>>;

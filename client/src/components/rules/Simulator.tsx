@@ -40,7 +40,7 @@ export default function Simulator({ policy, defaultPlatform }: { policy: Scoring
     const mine = ++seq.current;
     const t = setTimeout(() => {
       const body = policy.builtin
-        ? { platform, jobId, policyId: 'default', overrides: whatIf ? over : undefined }
+        ? { platform, jobId, policyId: policy.id, overrides: whatIf ? over : undefined }
         : { platform, jobId, policy: { ...policy, usedBy: undefined }, overrides: whatIf ? over : undefined };
       simulateScoringApi(body).then(r => { if (mine === seq.current) { setRes(r); setErr(''); } })
         .catch(e => { if (mine === seq.current) setErr(e.message); });

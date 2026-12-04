@@ -60,7 +60,7 @@ export default function RuleEngine() {
                 const on = p.rules.filter(r => r.enabled).length;
                 return (
                   <button key={p.id} type="button" className="rx-pol" onClick={() => navigate(`/rules/${p.id}`)}>
-                    <span className="rx-pol-n">{p.name}{p.builtin && <span className="rx-chip">Built-in</span>}</span>
+                    <span className="rx-pol-n">{p.name}{p.builtin && <span className="rx-chip">Built-in{p.defaultFor?.length ? ` · default for ${p.defaultFor.map(u => PLATFORM_LABEL[u]).join(' + ')}` : ''}</span>}</span>
                     {p.description && <span className="rx-pol-d">{p.description}</span>}
                     <span className="rx-pol-m">{on} rules on · auto-approve at ≥ {p.autoApproveMinScore} · coverage ≥ {p.minCoverage}%</span>
                     <span className="rx-chips">

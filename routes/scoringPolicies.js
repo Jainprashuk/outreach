@@ -9,7 +9,7 @@ const NaukriConfig = require('../models/NaukriConfig');
 const NaukriJob = require('../models/NaukriJob');
 const { scoreJob } = require('../lib/jobScore/engine');
 const { cleanPolicy } = require('../lib/jobScore/validate');
-const { DEFAULT_ID, DEFAULT_POLICY, defaultPolicyCopy } = require('../lib/jobScore/defaults');
+const { DEFAULT_ID, BUILTINS, isBuiltinId, builtinById, builtinFor, normalizeAssignment, builtinCopy } = require('../lib/jobScore/defaults');
 const { assignedId, scoringCtx, shape } = require('../lib/jobScore/resolve');
 const { PLATFORMS, PLATFORM_IDS, isPlatform, siteOf, labelOf, platformQuery } = require('../lib/platforms');
 const { dupesFor, blocksAuto } = require('../lib/jobDupes');
@@ -19,11 +19,14 @@ const BASE_FILTER = { deleted: { $ne: true } };
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // { policyId: [platform…] } for this user's config.
+// The policy a platform is effectively on: 'default' is its own built-in.
+const effectiveId = (config, p) => { const id = assignedId(config, p); return isBuiltinId(id) ? (builtinById(id, p) || builtinFor(p)).id : id; };
 function usage(config) {
   const out = {};
-  for (const p of PLATFORM_IDS) (out[assignedId(config, p)] = out[assignedId(config, p)] || []).push(p);
+  for (const p of PLATFORM_IDS) { const id = effectiveId(config, p); (out[id] = out[id] || []).push(p); }
   return out;
 }
+const builtinView = (b) => ({ ...b, defaultFor: b.platforms });
 const sends = () => Object.fromEntries(PLATFORM_IDS.map(p => [p, PLATFORMS[p].sends]));
 const view = (policy, used) => ({ ...policy, usedBy: used[policy.id] || [] });
 
@@ -48,8 +51,8 @@ router.get('/', async (req, res) => {
     ]);
     const used = usage(config);
     res.json({
-      policies: [view(DEFAULT_POLICY, used), ...mine.map(d => view(shape(d), used))],
-      assignments: Object.fromEntries(PLATFORM_IDS.map(p => [p, assignedId(config, p)])),
+      policies: [...BUILTINS.map(b => view(builtinView(b), used)), ...mine.map(d => view(shape(d), used))],
+      assignments: Object.fromEntries(PLATFORM_IDS.map(p => [p, effectiveId(config, p)])),
       platforms: PLATFORM_IDS.map(p => ({ id: p, label: labelOf(p), sends: PLATFORMS[p].sends })),
     });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -61,7 +64,8 @@ router.get('/:id', async (req, res, next) => {
   try {
     const config = await NaukriConfig.getForUser(req.userId, { slim: true });
     const used = usage(config);
-    if (req.params.id === DEFAULT_ID) return res.json({ policy: view(DEFAULT_POLICY, used), sends: sends() });
+    // Built-ins by id; plain 'default' (links from before per-platform defaults) shows Naukri's.
+    if (isBuiltinId(req.params.id)) return res.json({ policy: view(builtinView(builtinById(req.params.id, 'naukri')), used), sends: sends() });
     const doc = await owned(req.userId, req.params.id);
     if (!doc) return res.status(404).json({ error: 'No such policy' });
     res.json({ policy: view(shape(doc), used), sends: sends() });
@@ -72,8 +76,9 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res) => {
   try {
     const body = req.body || {};
-    let source = defaultPolicyCopy();
-    if (body.from && body.from !== DEFAULT_ID) {
+    // A blank policy starts from the Naukri + Cutshort built-in (it uses every rule kind).
+    let source = isBuiltinId(body.from) ? builtinCopy(builtinById(body.from, 'naukri').id) : builtinCopy();
+    if (body.from && !isBuiltinId(body.from)) {
       const doc = await owned(req.userId, body.from);
       if (!doc) return res.status(404).json({ error: 'No such policy to copy' });
       source = shape(doc.toObject());
@@ -93,7 +98,7 @@ router.post('/', async (req, res) => {
 // PATCH /:id — save edits. The built-in Default can't be changed.
 router.patch('/:id', async (req, res) => {
   try {
-    if (req.params.id === DEFAULT_ID) return res.status(403).json({ error: 'The Default policy is built in. Duplicate it to make changes.' });
+    if (isBuiltinId(req.params.id)) return res.status(403).json({ error: 'Built-in default policies can\'t be changed. Duplicate it to make changes.' });
     const doc = await owned(req.userId, req.params.id);
     if (!doc) return res.status(404).json({ error: 'No such policy' });
     const current = shape(doc.toObject());
@@ -116,7 +121,7 @@ router.patch('/:id', async (req, res) => {
 // DELETE /:id — refused while a platform uses it.
 router.delete('/:id', async (req, res) => {
   try {
-    if (req.params.id === DEFAULT_ID) return res.status(403).json({ error: 'The Default policy is built in.' });
+    if (isBuiltinId(req.params.id)) return res.status(403).json({ error: 'Built-in default policies can\'t be deleted.' });
     const doc = await owned(req.userId, req.params.id);
     if (!doc) return res.status(404).json({ error: 'No such policy' });
     const config = await NaukriConfig.getForUser(req.userId, { slim: true });
@@ -135,12 +140,12 @@ router.post('/assign', async (req, res) => {
     const { platform, policyId } = req.body || {};
     if (!isPlatform(platform)) return res.status(400).json({ error: 'Unknown platform' });
     const id = String(policyId || DEFAULT_ID);
-    if (id !== DEFAULT_ID && !(await owned(req.userId, id))) return res.status(400).json({ error: 'No such policy' });
+    if (!isBuiltinId(id) && !(await owned(req.userId, id))) return res.status(400).json({ error: 'No such policy' });
     const config = await NaukriConfig.getForUser(req.userId);
-    siteOf(config, platform).scoringPolicyId = id;
+    siteOf(config, platform).scoringPolicyId = normalizeAssignment(platform, id);
     if (platform !== 'naukri') config.markModified(`platforms.${platform}`);
     await config.save();
-    res.json({ assignments: Object.fromEntries(PLATFORM_IDS.map(p => [p, assignedId(config, p)])) });
+    res.json({ assignments: Object.fromEntries(PLATFORM_IDS.map(p => [p, effectiveId(config, p)])) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -197,8 +202,8 @@ router.post('/simulate', async (req, res) => {
       const { policy: draft, errors } = cleanPolicy({ name: 'Draft', ...req.body.policy });
       if (errors.filter(e => !/name/.test(e)).length) return res.status(400).json({ error: errors[0], errors });
       policy = { id: req.body.policy.id || 'draft', builtin: false, version: null, ...draft, name: draft.name || 'Draft' };
-    } else if (!policyId || policyId === DEFAULT_ID) {
-      policy = DEFAULT_POLICY;
+    } else if (!policyId || isBuiltinId(policyId)) {
+      policy = builtinById(policyId || DEFAULT_ID, platform) || builtinFor(platform);
     } else {
       const d = await owned(req.userId, policyId);
       if (!d) return res.status(404).json({ error: 'No such policy' });

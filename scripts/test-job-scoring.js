@@ -4,7 +4,10 @@
 
 const { scoreJob } = require('../lib/jobScore/engine');
 const { cleanPolicy } = require('../lib/jobScore/validate');
-const { DEFAULT_POLICY, defaultPolicyCopy } = require('../lib/jobScore/defaults');
+// Engine mechanics are tested against the classic rule set (a fixed fixture);
+// the built-in defaults are checked at the end.
+const { CLASSIC_POLICY: DEFAULT_POLICY, classicCopy: defaultPolicyCopy } = require('../lib/jobScore/classic');
+const { BUILTINS, builtinFor, normalizeAssignment, isBuiltinId } = require('../lib/jobScore/defaults');
 
 let pass = 0, fail = 0;
 const ok = (label, cond, detail = '') => {
@@ -128,7 +131,15 @@ for (const [t, want] of [['10-20 Lacs PA', 10], ['50,000-3 Lacs PA', 0.5], ['1-1
   ok(`"${t}" → ${want}`, lpa(t) === want, `got ${lpa(t)}`);
 }
 
-console.log('\nDefault policy');
+console.log('\nbuilt-in defaults');
+ok('one built-in per platform (Naukri and Cutshort share one)', ['naukri', 'cutshort', 'hirist', 'instahyre', 'wellfound'].every(p => builtinFor(p) && builtinFor(p).platforms.includes(p)) && builtinFor('naukri') === builtinFor('cutshort'));
+ok('every built-in passes the validator unchanged', BUILTINS.every(b => { const c = cleanPolicy(b); return !c.errors.length && JSON.stringify(c.policy.rules) === JSON.stringify(b.rules); }));
+ok('built-ins are frozen all the way down', BUILTINS.every(b => Object.isFrozen(b) && Object.isFrozen(b.rules) && Object.isFrozen(b.rules[0].params)));
+ok('a platform\'s own built-in is stored as "default"', normalizeAssignment('hirist', 'builtin-hirist') === 'default' && normalizeAssignment('cutshort', 'builtin-wellfound') === 'builtin-wellfound');
+ok('"default" and built-in ids are recognised', isBuiltinId('default') && isBuiltinId('builtin-full') && !isBuiltinId('6b12d62889ada223a497ddff'));
+ok('built-ins score a job', BUILTINS.every(b => Number.isFinite(scoreJob(full(), ctx, b).score)));
+
+console.log('\nclassic fixture');
 ok('is frozen', Object.isFrozen(DEFAULT_POLICY));
 ok('copies are independent', (() => { const c = defaultPolicyCopy(); c.rules[0].points = 1; return DEFAULT_POLICY.rules[0].points === 35; })());
 

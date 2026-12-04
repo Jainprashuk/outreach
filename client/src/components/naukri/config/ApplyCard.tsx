@@ -13,7 +13,7 @@ const MODES: Array<[ApplyMode, string]> = [['off', 'Off'], ['dry-run', 'Dry run'
 // autoApproveEnabled is THE gate. While it is off — the default — nothing can be
 // applied to without you clicking Approve on that specific job. Turning it on
 // lets a harvest approve NEW jobs that pass the platform's scoring policy
-// (Rule engine: its minimum score, coverage and rules — the Default policy
+// (Rule engine: its minimum score, coverage and rules — the built-in defaults
 // never auto-approves predicted company-site jobs); they wait in Waiting and go out on the
 // schedule's Apply runs. It asks for a typed confirmation rather than a click:
 // an accidental toggle here has consequences an accidental toggle elsewhere

@@ -3219,6 +3219,8 @@ export interface ScoringPolicy {
   id: string; name: string; description: string; builtin?: boolean; version: number | null;
   autoApproveMinScore: number; minCoverage: number; rules: ScoringRule[];
   usedBy?: PlatformId[];
+  /** Built-ins: the platforms this is the default for. */
+  defaultFor?: PlatformId[];
 }
 /** Which job fields a platform's harvest fills in; the scorer skips the rest. */
 export interface PlatformSends { salary: boolean; experience: boolean; posted: boolean; description: boolean }

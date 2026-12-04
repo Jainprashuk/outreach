@@ -101,7 +101,7 @@ async function part2() {
     console.log('\nsetup: the same stub roles on Naukri and Instahyre');
     // Auto-approve's minimum score lives on the platform's scoring policy.
     const lowBar = async (min) => String((await require('../models/ScoringPolicy').create({
-      userId, ...(({ id, builtin, ...p }) => p)(require('../lib/jobScore/defaults').defaultPolicyCopy()), name: `Test · auto at ${min}`, autoApproveMinScore: min,
+      userId, ...(({ id, builtin, ...p }) => p)(require('../lib/jobScore/classic').classicCopy()), name: `Test · auto at ${min}`, autoApproveMinScore: min,
     }))._id);
     await call('PATCH', '/api/naukri/config', { searches: [{ keywords: 'backend engineer' }], profile: { skills: ['node', 'mongodb', 'express'], totalExperienceMonths: 60 }, filters: { maxPostedAgeDays: 30 } });
     await call('PATCH', '/api/p/instahyre/config', {

@@ -14,6 +14,7 @@ const { dueSlot, nextSlot, upcomingSlots, slotsOf, startOfDayIn, parseTime, MAX_
 const { resolveAnswer, matchable, STARTER_RULES, similarRules } = require('../lib/naukriAnswers');
 const { scoreJob } = require('../lib/jobScore/engine');
 const { policyFor, scoringCtx } = require('../lib/jobScore/resolve');
+const { DEFAULT_ID, isBuiltinId, normalizeAssignment } = require('../lib/jobScore/defaults');
 // Called through the module object (naukriDraft.draftAnswer), not a
 // destructured copy, so the end-to-end test can swap in a scripted AI.
 const naukriDraft = require('../lib/naukriDraft');
@@ -1083,12 +1084,12 @@ router.patch('/config', async (req, res) => {
 
     // Which scoring policy scores this platform: 'default' or one of yours.
     if (body.scoringPolicyId !== undefined) {
-      const id = String(body.scoringPolicyId || 'default');
-      if (id !== 'default') {
+      const id = String(body.scoringPolicyId || DEFAULT_ID);
+      if (!isBuiltinId(id)) {
         const owned = mongoose.isValidObjectId(id) && await ScoringPolicy.exists({ _id: id, userId: req.userId });
         if (!owned) return res.status(400).json({ error: 'No such scoring policy' });
       }
-      site.scoringPolicyId = id;
+      site.scoringPolicyId = normalizeAssignment(req.platform, id);
     }
 
     if (body.safety) {

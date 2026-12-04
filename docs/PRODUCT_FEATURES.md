@@ -179,8 +179,8 @@
 
 Sidebar → **Rule engine** (`/rules`). Decides each harvested job's fit score (0–100) and whether it may be auto-approved.
 
-- **Policies.** A policy is a named set of rules plus the bar for auto-approve (minimum score, minimum coverage). The built-in **Default** policy lives in code (`lib/jobScore/defaults.js`), is read-only, and reproduces the old fit score; **Duplicate** makes an editable copy. Policies are stored in `ScoringPolicy`.
-- **Assignment.** Each job platform uses one policy (`scoringPolicyId` on its config), chosen on the Rule engine page or in Job Platforms → Configuration → Apply. A policy in use can't be deleted; a missing one falls back to Default.
+- **Policies.** A policy is a named set of rules plus the bar for auto-approve (minimum score, minimum coverage). There is a **built-in default per platform** (`lib/jobScore/builtins.json`): *Default · Naukri + Cutshort*, *Default · Hirist*, *Default · Instahyre*, *Default · Wellfound* — read-only, in code, so improvements reach every platform still on its default; **Duplicate** makes an editable copy. Your own policies are stored in `ScoringPolicy`. (The original generic Default was retired on 2026-12-04; its rules live on only as a test fixture, `lib/jobScore/classic.js`.)
+- **Assignment.** Each job platform uses one policy (`scoringPolicyId` on its config), chosen on the Rule engine page or in Job Platforms → Configuration → Apply. `'default'` means the platform's own built-in; another platform's built-in can be assigned by id. A policy in use can't be deleted; a missing one falls back to the platform's built-in.
 - **Rules.**
   - *Graded* (title, skills, experience, freshness, salary): each earns part of its points. When a job lacks the data a rule needs, the rule is **skipped** and the rest are rescaled to 100. **Coverage** is the share of rule points that could be judged.
   - *If–then*: conditions on title, company, location, tags, description, pay, experience, posting age, how the job was found, or company-site; effects are points (±100), *never auto-approve*, or a score cap.

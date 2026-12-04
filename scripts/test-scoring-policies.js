@@ -20,6 +20,8 @@ if (!URI) { console.error('MONGODB_URI_DEV is not set'); process.exit(1); }
 const express = require('express');
 const mongoose = require('mongoose');
 const { isPlatform } = require('../lib/platforms');
+const { builtinCopy } = require('../lib/jobScore/defaults');
+const { classicCopy } = require('../lib/jobScore/classic');
 
 let pass = 0, fail = 0;
 const ok = (label, cond, detail = '') => {
@@ -70,12 +72,19 @@ async function main() {
 
     console.log('\npolicies');
     const list0 = await call('GET', SP);
-    ok('Default is listed first and used by every platform', list0.policies[0].id === 'default' && list0.policies[0].usedBy.length === 5, JSON.stringify(list0.policies[0].usedBy));
+    const builtins = list0.policies.filter(p => p.builtin);
+    ok('the four built-in defaults are listed first', builtins.length === 4 && list0.policies[0].id === 'builtin-full', list0.policies.map(p => p.id).join());
+    ok('each platform starts on its own built-in', list0.assignments.naukri === 'builtin-full' && list0.assignments.cutshort === 'builtin-full' && list0.assignments.hirist === 'builtin-hirist' && list0.assignments.instahyre === 'builtin-instahyre' && list0.assignments.wellfound === 'builtin-wellfound', JSON.stringify(list0.assignments));
+    ok('a built-in shows the platforms using it', JSON.stringify(list0.policies[0].usedBy) === '["naukri","cutshort"]', JSON.stringify(list0.policies[0].usedBy));
+    ok('a built-in cannot be edited by its own id', (await call('PATCH', `${SP}/builtin-hirist`, { name: 'x' })).status === 403);
     ok('the list says what each platform sends', list0.platforms.find(p => p.id === 'instahyre').sends.salary === false);
     ok('Default cannot be edited', (await call('PATCH', `${SP}/default`, { name: 'x' })).status === 403);
     ok('Default cannot be deleted', (await call('DELETE', `${SP}/default`)).status === 403);
     const created = await call('POST', SP, { name: 'Strict backend' });
-    ok('create a policy from the defaults', created.status === 201 && created.policy.rules.length === 8 && created.policy.version === 1, JSON.stringify(created).slice(0, 200));
+    ok('create a policy from the defaults', created.status === 201 && created.policy.rules.length === builtinCopy().rules.length && created.policy.version === 1, JSON.stringify(created).slice(0, 200));
+    const fromHirist = await call('POST', SP, { name: 'From Hirist', from: 'builtin-hirist' });
+    ok('duplicate a built-in', fromHirist.status === 201 && fromHirist.policy.rules.length === builtinCopy('builtin-hirist').rules.length, JSON.stringify(fromHirist).slice(0, 160));
+    await call('DELETE', `${SP}/${fromHirist.policy.id}`);
     const strictId = created.policy.id;
     const dup = await call('POST', SP, { from: strictId });
     ok('duplicate gets a free name', dup.status === 201 && dup.policy.name === 'Strict backend copy', dup.policy && dup.policy.name);
@@ -86,7 +95,8 @@ async function main() {
     ok('an invalid rule is refused with the reason', bad.status === 400 && /unknown field/.test(bad.error), bad.error);
 
     // Strict: hold back sales roles, auto at 75, coverage 70.
-    const strictRules = created.policy.rules.map(r => (r.id === 'notmine' ? { ...r, enabled: true } : r));
+    // The classic rules (a fixed fixture), so the numbers below stay known.
+    const strictRules = classicCopy().rules.map(r => (r.id === 'notmine' ? { ...r, enabled: true } : r));
     const saved = await call('PATCH', `${SP}/${strictId}`, { rules: strictRules, autoApproveMinScore: 75, minCoverage: 70 });
     ok('save bumps the version', saved.status === 200 && saved.policy.version === 2, JSON.stringify(saved).slice(0, 200));
 
@@ -94,7 +104,7 @@ async function main() {
     ok('assigning a policy you do not own is refused', (await call('POST', `${SP}/assign`, { platform: 'instahyre', policyId: String(new mongoose.Types.ObjectId()) })).status === 400);
     const asg = await call('POST', `${SP}/assign`, { platform: 'instahyre', policyId: strictId });
     ok('assign Strict to Instahyre', asg.assignments && asg.assignments.instahyre === strictId);
-    ok('Hirist stays on Default', asg.assignments.hirist === 'default' && asg.assignments.naukri === 'default');
+    ok('Hirist stays on its built-in', asg.assignments.hirist === 'builtin-hirist' && asg.assignments.naukri === 'builtin-full');
     const cfgView = await call('GET', '/api/p/instahyre/config');
     ok('Instahyre\'s config names its policy and thresholds', cfgView.config.scoringPolicy && cfgView.config.scoringPolicy.name === 'Strict backend' && cfgView.config.scoringPolicy.autoApproveMinScore === 75);
     ok('deleting a policy in use is refused, naming the platform', await (async () => { const r = await call('DELETE', `${SP}/${strictId}`); return r.status === 409 && /Instahyre/.test(r.error); })());
@@ -129,14 +139,19 @@ async function main() {
     const i3b = await NaukriJob.findOne({ userId, sourceKey: 'instahyre:i3' }).lean();
     const i1b = await NaukriJob.findOne({ userId, sourceKey: 'instahyre:i1' }).lean();
     ok('an approved job keeps the score it was approved on', i3b.score === 100 && i3b.scoredBy.name === 'Strict backend', `${i3b.score} ${JSON.stringify(i3b.scoredBy)}`);
-    ok('a pending job is rescored, by the policy now assigned', i1b.score < 100 && i1b.scoredBy.name === 'Default', `${i1b.score} ${JSON.stringify(i1b.scoredBy)}`);
+    ok('a pending job is rescored, by the policy now assigned', i1b.score < 100 && i1b.scoredBy.policyId === 'builtin-instahyre', `${i1b.score} ${JSON.stringify(i1b.scoredBy)}`);
 
     console.log('\nfallback');
     await call('POST', `${SP}/assign`, { platform: 'hirist', policyId: dup.policy.id });
     await ScoringPolicy.deleteOne({ _id: dup.policy.id });   // gone behind the route's back
     await ingest('hirist', [{ sourceId: 'h1', title: 'Backend Engineer', company: 'Cobalt', tags: SKILLS, experienceMin: 3, experienceMax: 6, postedText: '1 day ago' }]);
     const h1 = await NaukriJob.findOne({ userId, sourceKey: 'hirist:h1' }).lean();
-    ok('a missing policy falls back to Default', h1 && h1.scoredBy && h1.scoredBy.policyId === 'default', JSON.stringify(h1 && h1.scoredBy));
+    ok('a missing policy falls back to the platform\'s built-in', h1 && h1.scoredBy && h1.scoredBy.policyId === 'builtin-hirist', JSON.stringify(h1 && h1.scoredBy));
+    const toWf = await call('POST', `${SP}/assign`, { platform: 'cutshort', policyId: 'builtin-wellfound' });
+    ok('another platform\'s built-in can be assigned', toWf.assignments.cutshort === 'builtin-wellfound');
+    const back = await call('POST', `${SP}/assign`, { platform: 'cutshort', policyId: 'builtin-full' });
+    const stored = await NaukriConfig.findOne({ userId }).lean();
+    ok('its own built-in is stored as "default"', back.assignments.cutshort === 'builtin-full' && stored.platforms.cutshort.scoringPolicyId === 'default', JSON.stringify(stored.platforms.cutshort.scoringPolicyId));
 
     console.log('\nsimulate');
     await call('POST', `${SP}/assign`, { platform: 'instahyre', policyId: strictId });

@@ -84,7 +84,10 @@ export default function RulePolicy() {
             <div className="rx-head">
               <div className="rx-head-main">
                 {readOnly
-                  ? <div className="rx-hint">Built in and read-only — Duplicate it to make changes. Improvements to Default reach every platform that uses it.</div>
+                  ? <div className="rx-hint">
+                      Built-in default for {(saved?.defaultFor || []).map(u => PLATFORM_LABEL[u]).join(' and ') || 'a platform'} — read-only. Duplicate it to make changes;
+                      improvements to it reach every platform still on its default.
+                    </div>
                   : (
                     <div className="rx-fields">
                       <label className="form-label">Name

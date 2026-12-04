@@ -92,7 +92,7 @@ async function main() {
     console.log('\nsetup');
     // Auto-approve's minimum score lives on the platform's scoring policy.
     const lowBar = async (min) => String((await require('../models/ScoringPolicy').create({
-      userId, ...(({ id, builtin, ...p }) => p)(require('../lib/jobScore/defaults').defaultPolicyCopy()), name: `Test · auto at ${min}`, autoApproveMinScore: min,
+      userId, ...(({ id, builtin, ...p }) => p)(require('../lib/jobScore/classic').classicCopy()), name: `Test · auto at ${min}`, autoApproveMinScore: min,
     }))._id);
     await call('PATCH', '/config', {
       scoringPolicyId: await lowBar(60),
