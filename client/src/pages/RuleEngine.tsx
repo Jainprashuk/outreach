@@ -10,7 +10,12 @@ import {
 import { PLATFORM_LABEL } from '../components/rules/ruleText';
 import '../styles/rules.css';
 
-const DATA_LABEL = { description: 'Description', salary: 'Salary', experience: 'Experience range', posted: 'Posting date' } as const;
+// Columns of the Platforms table. Title, company and skills/tags come from
+// every platform; the rest depend on the site (lib/platforms.js `sends`).
+const DATA_POINTS: Array<[true | 'description' | 'salary' | 'experience' | 'posted', string]> = [
+  [true, 'Title'], [true, 'Company'], [true, 'Skills / tags'],
+  ['description', 'Description'], ['salary', 'Salary'], ['experience', 'Experience'], ['posted', 'Posted date'],
+];
 
 // The Rule engine: scoring policies, and which platform uses which. A policy
 // is a set of scoring rules plus the bar for auto-approve; open one to edit
@@ -60,13 +65,21 @@ export default function RuleEngine() {
                 const on = p.rules.filter(r => r.enabled).length;
                 return (
                   <button key={p.id} type="button" className="rx-pol" onClick={() => navigate(`/rules/${p.id}`)}>
-                    <span className="rx-pol-n">{p.name}{p.builtin && <span className="rx-chip">Built-in{p.defaultFor?.length ? ` · default for ${p.defaultFor.map(u => PLATFORM_LABEL[u]).join(' + ')}` : ''}</span>}</span>
+                    <span className="rx-pol-n">{p.name}</span>
+                    <span className="rx-pol-kind">
+                      {p.builtin
+                        ? <span className="rx-chip">Built-in{p.defaultFor?.length ? ` · default for ${p.defaultFor.map(u => PLATFORM_LABEL[u]).join(' + ')}` : ''}</span>
+                        : <span className="rx-chip">Your policy</span>}
+                    </span>
                     {p.description && <span className="rx-pol-d">{p.description}</span>}
-                    <span className="rx-pol-m">{on} rules on · auto-approve at ≥ {p.autoApproveMinScore} · coverage ≥ {p.minCoverage}%</span>
-                    <span className="rx-chips">
-                      {(p.usedBy || []).length
-                        ? p.usedBy!.map(u => <span key={u} className="rx-chip">{PLATFORM_LABEL[u]}</span>)
-                        : <span className="rx-hint">Not used by any platform</span>}
+                    <span className="rx-pol-foot">
+                      <span className="rx-pol-m">{on} rules on · auto-approve at ≥ {p.autoApproveMinScore} · coverage ≥ {p.minCoverage}%</span>
+                      <span className="rx-chips">
+                        <span className="rx-hint">Used by</span>
+                        {(p.usedBy || []).length
+                          ? p.usedBy!.map(u => <span key={u} className="rx-chip">{PLATFORM_LABEL[u]}</span>)
+                          : <span className="rx-hint">no platform</span>}
+                      </span>
                     </span>
                   </button>
                 );
@@ -81,15 +94,13 @@ export default function RuleEngine() {
                 </div>
               </div>
               <div className="rx-scroll">
-                <table className="rx-table">
-                  <thead><tr><th>Platform</th><th>Policy</th><th>Data it sends</th></tr></thead>
+                <table className="rx-table rx-matrix">
+                  <thead>
+                    <tr><th rowSpan={2}>Platform</th><th rowSpan={2}>Policy</th><th colSpan={DATA_POINTS.length} className="rx-group-th">Data it sends</th></tr>
+                    <tr>{DATA_POINTS.map(([, label]) => <th key={label} className="c">{label}</th>)}</tr>
+                  </thead>
                   <tbody>
                     {platforms.map(pl => {
-                      // Title, company and skills/tags come from every platform; the rest depend on the site.
-                      const points: Array<[string, boolean]> = [
-                        ['Title', true], ['Company', true], ['Skills / tags', true],
-                        ...(['description', 'salary', 'experience', 'posted'] as const).map(k => [DATA_LABEL[k], pl.sends[k]] as [string, boolean]),
-                      ];
                       return (
                         <tr key={pl.id}>
                           <td style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{pl.label}</td>
@@ -98,15 +109,17 @@ export default function RuleEngine() {
                               {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                             </select>
                           </td>
-                          <td>
-                            <span className="rx-chips">
-                              {points.map(([name, sent]) => (
-                                <span key={name} className={`rx-chip${sent ? ' good' : ' off'}`} title={sent ? `${pl.label} sends this` : `${pl.label} doesn't send this — rules that need it are skipped`}>
-                                  <i className={`ti ${sent ? 'ti-check' : 'ti-x'}`} />{name}
+                          {DATA_POINTS.map(([key, label]) => {
+                            const sent = key === true || pl.sends[key];
+                            return (
+                              <td key={label} className="c">
+                                <span className={`rx-dot ${sent ? 'yes' : 'no'}`} title={sent ? `${pl.label} sends ${label.toLowerCase()}` : `${pl.label} doesn't send ${label.toLowerCase()} — rules that need it are skipped`}
+                                  aria-label={`${label}: ${sent ? 'sent' : 'not sent'}`}>
+                                  <i className={`ti ${sent ? 'ti-check' : 'ti-minus'}`} />
                                 </span>
-                              ))}
-                            </span>
-                          </td>
+                              </td>
+                            );
+                          })}
                         </tr>
                       );
                     })}

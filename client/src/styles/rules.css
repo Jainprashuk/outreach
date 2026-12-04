@@ -96,3 +96,23 @@
 .rx-fields input { width: 100%; }
 .rx-title-in { font-size: 15px !important; font-weight: 600; max-width: none; }
 @media (max-width: 700px) { .rx-fields { grid-template-columns: minmax(0, 1fr); } }
+
+/* Policy cards: name, kind, description, then stats pinned to the bottom so
+   cards in a row line up. */
+.rx-grid { align-items: stretch; }
+.rx-pol { height: 100%; gap: 8px; }
+.rx-pol-kind { display: flex; }
+.rx-pol-foot { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.rx-pol .rx-chips { align-items: center; }
+
+/* Platforms table as a grid: one column per data point, ✓ / – per cell. */
+.rx-matrix th, .rx-matrix td { white-space: nowrap; }
+.rx-matrix th.c, .rx-matrix td.c { text-align: center; padding-left: 6px; padding-right: 6px; }
+.rx-matrix th.rx-group-th { text-align: center; border-bottom: 0.5px solid var(--border); }
+.rx-matrix td:nth-child(2) { width: 260px; }
+.rx-matrix td:nth-child(2) select { width: 260px; max-width: none; }
+.rx-dot { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; }
+.rx-dot.yes { background: var(--green-bg); color: var(--green); }
+.rx-dot.no { background: transparent; color: var(--text3); border: 1px dashed var(--border-md); }
+.rx-matrix th.c { white-space: normal; width: 78px; line-height: 1.25; vertical-align: bottom; }
+.rx-matrix td:nth-child(2), .rx-matrix td:nth-child(2) select { width: 240px; }
