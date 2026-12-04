@@ -2445,6 +2445,20 @@ export interface RecruiterJob {
   /** The app's fit score for the job, 0–100. */
   score: number | null;
 }
+export interface RecruiterOutreach {
+  status: string;
+  approval: 'pending' | 'approved' | 'rejected' | null;
+  addedAt: string | null;
+  sentAt: string | null;
+  followUpAt: string | null;
+  repliedAt: string | null;
+  replyCategory: ReplyCategory | null;
+  problem: string | null;
+  cardViews: number;
+  action: 'needs-you' | 'waiting' | 'snoozed' | 'done' | null;
+  campaign: { id: string; name: string; status: 'draft' | 'running' | 'paused' | 'completed' | 'failed'; row: string } | null;
+}
+
 export interface RecruiterRow {
   /** The person's identity across jobs. */
   id: string;
@@ -2462,6 +2476,8 @@ export interface RecruiterRow {
   jobs: RecruiterJob[];
   prospect: { id: string; email: string | null; emailConfidence: EmailConfidence | null; status: string; domain: string; note: string } | null;
   contact: { id: string; status: string } | null;
+  /** Only when there's a contact: where it stands in outreach. */
+  outreach?: RecruiterOutreach;
   contacted: boolean;
   stage: RecruiterStage;
   score: number;

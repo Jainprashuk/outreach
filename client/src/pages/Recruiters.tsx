@@ -9,6 +9,8 @@ import { PlatformTag, PLATFORM_LABEL } from '../components/naukri/platform';
 import { LookupHistoryView, PersonLookupsModal } from '../components/recruiters/LookupHistory';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
+import { fmtAgo } from '../components/dashboard/format';
+import { CATEGORY_LABELS, CATEGORY_BADGE_CLASS } from '../lib/format';
 import {
   backfillRecruitersApi, findRecruiterEmailApi, findRecruiterEmailsApi, findRecruiterLinkedinAnyApi,
   listRecruitersApi, moveProspectsApi, recruitersToOutreachApi, updateProspectApi,
@@ -234,7 +236,11 @@ export default function Recruiters() {
                   ref={el => { if (el) el.indeterminate = !allChecked && someChecked; }}
                   onChange={e => toggleAll(e.target.checked)} title="Select everyone in this view" />
               </th>
-              <th>Person</th><th>Company</th><th>Jobs</th><th>Email</th><th title="How worth emailing they are now — hover a score for why">Priority</th><th />
+              <th>Person</th><th>Company</th><th>Jobs</th><th>Email</th>
+              {tab === 'in-outreach'
+                ? <th>Outreach</th>
+                : <th title="How worth emailing they are now — hover a score for why">Priority</th>}
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -285,9 +291,13 @@ export default function Recruiters() {
                   <EmailCell r={r} editing={editing === r.id} busy={busy === r.id}
                     onEdit={() => setEditing(r.id)} onCancel={() => setEditing(null)} onSave={email => saveEmail(r, email)} />
                 </td>
-                <td>
-                  <span className={`badge ${scoreClass(r.score)}`} title={r.reasons.join('\n') || 'No signals'}>{r.score}</span>
-                </td>
+                {tab === 'in-outreach' ? (
+                  <td style={{ fontSize: 12, minWidth: 170, maxWidth: 220 }}><OutreachCell r={r} /></td>
+                ) : (
+                  <td>
+                    <span className={`badge ${scoreClass(r.score)}`} title={r.reasons.join('\n') || 'No signals'}>{r.score}</span>
+                  </td>
+                )}
                 <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                   <RowActions r={r} busy={busy === r.id}
                     onMove={() => setMoveOpen([r])} onFind={() => findEmails([r])} onLinkedin={() => findLinkedin(r)} onHistory={() => setHistoryFor(r)} />
@@ -366,7 +376,6 @@ function EmailCell({ r, editing, busy, onEdit, onCancel, onSave }: {
         <div style={{ wordBreak: 'break-all' }}>{r.email}</div>
         {r.emailKind === 'personal' && <span className="badge badge-closed" title="A personal address — likely an independent or agency recruiter">Personal</span>}
         {r.emailKind === 'role' && <span className="badge badge-closed" title="A shared inbox, not a person">Shared inbox</span>}
-        {r.stage === 'in-outreach' && r.contact && <ContactBadge status={r.contact.status} />}
       </div>
     );
   }
@@ -390,7 +399,6 @@ function EmailCell({ r, editing, busy, onEdit, onCancel, onSave }: {
           )}
         </div>
         <ConfidenceBadge confidence={r.prospect!.emailConfidence} />
-        {r.stage === 'in-outreach' && r.contact && <ContactBadge status={r.contact.status} />}
       </div>
     );
   }
@@ -398,11 +406,61 @@ function EmailCell({ r, editing, busy, onEdit, onCancel, onSave }: {
   return <span style={{ color: 'var(--text3)' }}>—</span>;
 }
 
-function ContactBadge({ status }: { status: string }) {
+const REPLIED = ['replied', 'follow-up-replied'];
+const PROBLEM = ['bounced', 'failed', 'blocked'];
+const CAMPAIGN_STATE: Record<string, string> = {
+  draft: 'draft', running: 'running', paused: 'paused', completed: 'done', failed: 'failed',
+};
+
+/** In outreach: status, what happened when, and the campaign it's in. */
+function OutreachCell({ r }: { r: RecruiterRow }) {
+  const o = r.outreach;
+  if (!o) {
+    return r.contact
+      ? <Link to="/contacts" className="badge badge-queued">{CONTACT_LABEL[r.contact.status] || r.contact.status}</Link>
+      : <span style={{ color: 'var(--text3)' }} title="Moved from Discover; no contact found for this address">Moved</span>;
+  }
+  const replied = REPLIED.includes(o.status);
+  const problem = PROBLEM.includes(o.status);
+  const pending = o.status === 'queued' && o.approval === 'pending';
+  const label = pending ? 'Pending approval' : CONTACT_LABEL[o.status] || o.status;
+  const cls = replied ? 'badge-sent' : problem ? 'badge-rejected' : pending ? 'badge-pending' : 'badge-queued';
+  const lines: { icon: string; text: string; title?: string }[] = [];
+  if (o.sentAt) lines.push({ icon: 'ti-send', text: `Sent ${fmtAgo(o.sentAt)}`, title: new Date(o.sentAt).toLocaleString() });
+  else if (o.addedAt) lines.push({ icon: 'ti-clock', text: `Added ${fmtAgo(o.addedAt)}, not sent`, title: new Date(o.addedAt).toLocaleString() });
+  if (o.followUpAt) lines.push({ icon: 'ti-repeat', text: `Followed up ${fmtAgo(o.followUpAt)}`, title: new Date(o.followUpAt).toLocaleString() });
+  if (o.repliedAt) lines.push({ icon: 'ti-message-reply', text: `Replied ${fmtAgo(o.repliedAt)}`, title: new Date(o.repliedAt).toLocaleString() });
+  if (o.cardViews > 0) lines.push({ icon: 'ti-eye', text: `Opened your card${o.cardViews > 1 ? ` ×${o.cardViews}` : ''}` });
+
   return (
-    <Link to="/contacts" className={`badge ${status === 'replied' || status === 'follow-up-replied' ? 'badge-sent' : 'badge-queued'}`} style={{ marginLeft: 4 }}>
-      {CONTACT_LABEL[status] || status}
-    </Link>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        <Link to={replied ? '/mailbox' : `/contacts?q=${encodeURIComponent(r.email || r.prospect?.email || r.name)}`}
+          className={`badge ${cls}`} title={o.problem || 'Open the contact'}>{label}</Link>
+        {o.replyCategory && (
+          <span className={`badge ${CATEGORY_BADGE_CLASS[o.replyCategory] || 'badge-queued'}`}>{CATEGORY_LABELS[o.replyCategory] || o.replyCategory}</span>
+        )}
+        {o.action === 'needs-you' && <span className="badge badge-noopenings" title="Waiting on your answer in the Mailbox">Needs you</span>}
+      </div>
+      {lines.map(l => (
+        <span key={l.text} title={l.title} style={{ color: 'var(--text2)', whiteSpace: 'nowrap' }}>
+          <i className={`ti ${l.icon}`} style={{ marginRight: 4, color: 'var(--text3)' }} />{l.text}
+        </span>
+      ))}
+      {problem && o.problem && (
+        <span style={{ color: 'var(--red)', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 210, whiteSpace: 'nowrap' }} title={o.problem}>{o.problem}</span>
+      )}
+      {o.campaign && (
+        <Link to={`/campaigns/${o.campaign.id}`} style={{ color: 'var(--text2)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={`${o.campaign.name} — ${o.campaign.status}${o.campaign.row === 'pending' ? ', waiting to be released' : ''}`}>
+          <i className="ti ti-speakerphone" style={{ marginRight: 4, color: 'var(--text3)' }} />
+          {o.campaign.name}
+          <span style={{ color: o.campaign.status === 'paused' || o.campaign.status === 'failed' ? 'var(--red)' : 'var(--text3)' }}>
+            {' '}· {CAMPAIGN_STATE[o.campaign.status] || o.campaign.status}{o.campaign.row === 'pending' ? ', queued' : ''}
+          </span>
+        </Link>
+      )}
+    </div>
   );
 }
 
