@@ -40,6 +40,9 @@ export default function Contacts() {
   const [tab, setTab] = useState(params.get('tab') || 'all');
   // ?q= — a search opened from elsewhere (a Company page's contact row).
   const [search, setSearch] = useState(params.get('q') || '');
+  // The command palette can link here (?q=) while Contacts is already open.
+  const linkQ = params.get('q');
+  useEffect(() => { if (linkQ !== null) setSearch(linkQ); }, [linkQ]);
   const [statusFilter, setStatusFilter] = useState(params.get('status') || '');
   const [approvalFilter, setApprovalFilter] = useState('');
   const [templateFilter, setTemplateFilter] = useState('');

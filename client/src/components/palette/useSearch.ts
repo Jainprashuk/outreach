@@ -20,15 +20,24 @@ export function useSearch(query: string, enabled: boolean) {
 
     const ctrl = new AbortController();
     setLoading(true);
+    // One quiet retry: a proxy hiccup (e.g. mid-deploy) answers with an HTML page.
+    const fetchOnce = () => searchApi(q, ctrl.signal)
+      .catch(e => { if (e?.name === 'AbortError') throw e; return searchApi(q, ctrl.signal); });
     const t = setTimeout(() => {
-      searchApi(q, ctrl.signal)
+      fetchOnce()
         .then(r => {
           cache.current.set(q.toLowerCase(), r.results);
           if (cache.current.size > CACHE_MAX) cache.current.delete(cache.current.keys().next().value as string);
           setResults(r.results);
           setError('');
         })
-        .catch(e => { if (e?.name !== 'AbortError') setError(e.message || 'Search failed'); })
+        .catch(e => {
+          if (e?.name === 'AbortError') return;
+          // A non-JSON answer means the server wasn't reachable, not that the query was bad.
+          setError(e instanceof SyntaxError || /JSON|Unexpected token/i.test(e?.message || '')
+            ? 'Search is unavailable right now — try again in a moment'
+            : (e?.message || 'Search failed'));
+        })
         .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
     }, DEBOUNCE_MS);
     return () => { clearTimeout(t); ctrl.abort(); };

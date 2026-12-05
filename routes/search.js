@@ -39,12 +39,14 @@ const KINDS = {
   contact: {
     find: (userId, rx, limit) => Contact.find(
       { userId, ...NOT_DELETED, ...or(rx, ['name', 'email', 'company', 'role']) },
-      { name: 1, email: 1, company: 1, role: 1, status: 1, 'action.state': 1 },
+      { name: 1, email: 1, company: 1, role: 1, status: 1, 'action.state': 1, repliedAt: 1 },
     ).sort({ _id: -1 }).limit(limit),
     toResult: c => ({
       title: c.name || c.email,
       subtitle: join(c.role, c.company, c.email),
-      meta: { email: c.email, company: c.company || '', status: c.status, queue: c.action?.state || null },
+      // The Mailbox only lists queued conversations and people who replied; anyone else
+      // opens in Contacts instead.
+      meta: { email: c.email, company: c.company || '', status: c.status, queue: c.action?.state || null, inMailbox: !!(c.action?.state || c.repliedAt) },
     }),
     companyOf: c => ({ company: c.company, domain: domainOf(c.email) }),
   },
@@ -74,7 +76,7 @@ const KINDS = {
   },
   interview: {
     find: (userId, rx, limit) => Interview.find(
-      { userId, ...NOT_DELETED, ...or(rx, ['name', 'email', 'company', 'role']) },
+      { userId, ...NOT_DELETED, ...or(rx, ['name', 'email', 'company', 'role', 'phone']) },
       { name: 1, email: 1, company: 1, role: 1, status: 1, interviewAt: 1 },
     ).sort({ lastActivityAt: -1, _id: -1 }).limit(limit),
     toResult: i => ({

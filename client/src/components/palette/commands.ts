@@ -204,7 +204,10 @@ export const ENTITY_ICON: Record<Entity['type'], string> = {
 export function hrefFor(e: Entity): string {
   const m = e.meta || {};
   switch (e.type) {
-    case 'contact': return mailboxHref(e.id);
+    // Older results (recents) have no inMailbox: treat them as in it, as before.
+    case 'contact': return m.inMailbox === false
+      ? `/contacts?q=${encodeURIComponent(m.email || e.title)}`
+      : mailboxHref(e.id);
     case 'lead': return `/leads?open=${encodeURIComponent(e.id)}`;
     case 'job': {
       const stage = m.approval === 'pending' ? 'review'
@@ -247,9 +250,10 @@ export function entityCommands(e: Entity): Command[] {
     case 'contact': {
       const queued = !!m.queue && m.queue !== 'done';
       const domain = domainOf(m.email);
+      const inMailbox = m.inMailbox !== false;
       return [
-        { ...open, title: 'Open conversation' },
-        { id: 'contact.draft', title: 'Draft a reply', icon: 'ti-pencil', section, keywords: ['answer', 'respond'], run: go(`${mailboxHref(e.id)}&compose=1`) },
+        { ...open, title: inMailbox ? 'Open conversation' : 'Open in Contacts' },
+        ...(inMailbox ? [{ id: 'contact.draft', title: 'Draft a reply', icon: 'ti-pencil', section, keywords: ['answer', 'respond'], run: go(`${mailboxHref(e.id)}&compose=1`) }] : []),
         ...(queued ? [
           { id: 'queue.done', title: 'Mark done', icon: 'ti-circle-check', section, run: one('queue.done') },
           { id: 'queue.snooze', title: 'Snooze', icon: 'ti-clock-pause', section, arg: SNOOZE_ARG,
