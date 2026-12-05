@@ -4,7 +4,7 @@
 // reads only this file.
 //
 // STATUS: VERIFIED on the live site 2026-10-20/21 (RECON.md): search pages
-// /search/<slug>-jobs load GET gladiator.hirist.tech/job/search?query=… (20 a
+// /search/<slug>-jobs load GET gladiator.hirist.com/job/search?query=… (20 a
 // page); your job feed /jobfeed loads /job/jobfeed?page=N (50 a page, login
 // needed); applied jobs /applied-jobs load /job/applied-jobs?page=N&status=;
 // the login cookie is hirist_seeker_enc. capabilities.apply is false: only a
@@ -12,19 +12,22 @@
 
 const { capabilitiesOf } = require('../../../lib/platforms');
 
-const ORIGIN = 'https://www.hirist.tech';
+// Hirist moved from hirist.tech to hirist.com around 2026-12-01 (the old
+// pages redirect; the data host became gladiator.hirist.com, same paths).
+// Both are accepted, so a page still on the old address keeps working.
+const ORIGIN = 'https://www.hirist.com';
 
 module.exports = {
   id: 'hirist',
   label: 'Hirist',
   origin: ORIGIN,
   // Hirist's pages fetch jobs from this host (verified).
-  apiHosts: ['gladiator.hirist.tech'],
+  apiHosts: ['gladiator.hirist.com', 'gladiator.hirist.tech'],
   // The job lists only: search results and keyword pages (verified).
   // Your job feed too (logged in only).
   feedTest: (url) => /\/job\/(search|keyword|jobfeed)\b/.test(url),
 
-  cookieUrls: [ORIGIN, 'https://hirist.tech'],
+  cookieUrls: [ORIGIN, 'https://hirist.com', 'https://www.hirist.tech', 'https://hirist.tech'],
   // Set at login (verified 2026-10-21). PHPSESSID and chatSdkToken exist
   // logged out too, so no pattern match: only these names count.
   sessionCookies: ['hirist_seeker_enc', 'HIRIST_CK1'],
@@ -49,7 +52,7 @@ module.exports = {
   // { data: { recruiter: { recruiterName, designation } } }. The name is "*****"
   // to anyone logged out, so it is read from inside your own logged-in page.
   recruiterDetail: {
-    url: (id) => `https://gladiator.hirist.tech/job/detail?jobcode=${encodeURIComponent(id)}`,
+    url: (id) => `https://gladiator.hirist.com/job/detail?jobcode=${encodeURIComponent(id)}`,
     parse: (body) => {
       const r = body && body.data && body.data.recruiter;
       const name = r && typeof r.recruiterName === 'string' ? r.recruiterName.trim() : '';
@@ -88,7 +91,7 @@ module.exports = {
   // GET /job/applied-jobs?page=0&status= → { data: { jobs: [], hasMore,
   // count } }. Row fields are "verify" — the account had no applications yet;
   // the page's own code reads appliedData.recruiterActions.
-  // NOTE: an unknown hirist.tech path hangs instead of 404ing (seen on
+  // NOTE: an unknown hirist path hangs instead of 404ing (seen on
   // /my-jobs), so only verified URLs belong here.
   applications: {
     url: `${ORIGIN}/applied-jobs`,
@@ -139,7 +142,7 @@ module.exports = {
   // button [data-track="apply-job"] then either redirects (incomplete profile
   // → /registration/…, screening test, company site — which ALSO records an
   // apply on Hirist, so it is skipped BEFORE clicking), opens a dialog, or
-  // sends POST gladiator.hirist.tech/job/apply?jobcode=<id> ("Job Applied
+  // sends POST gladiator.hirist.com/job/apply?jobcode=<id> ("Job Applied
   // Successfully") and the button turns "Applied".
   applyFlow: {
     applyButtons: [/^apply( now)?$/i, /^quick apply$/i],
@@ -148,7 +151,7 @@ module.exports = {
     alreadyText: ['already applied', 'you have applied', 'applied on'],
     appliedLabel: /^applied$/i,
     // The one request that IS the application.
-    applyRequest: (url, method) => method === 'POST' && /gladiator\.hirist\.tech\/job\/apply\?jobcode=/.test(url),
+    applyRequest: (url, method) => method === 'POST' && /gladiator\.hirist\.(com|tech)\/job\/apply\?jobcode=/.test(url),
     jobIdOf: (url) => { const m = /[?&]jobcode=(\d+)/.exec(url); return m ? m[1] : null; },
     // Never sent from here: "apply to these similar jobs too".
     blockRequests: [/\/job\/apply-multiple\b/],
@@ -164,27 +167,31 @@ module.exports = {
     },
     // The recruiter's form after Apply (verified live 2026-10-27, job 1680253):
     // the click goes to /job/<id>/screening, questions from
-    // assessmentapi.hirist.tech/v1/questionnaire (type 5/4 text, 7 number,
+    // assessmentapi.hirist.com/v1/questionnaire (type 5/4 text, 7 number,
     // 2 pill choice; `mandatory` per question), submit button "Next". Profile
     // values (salary, notice period) arrive pre-filled and are kept.
     screening: {
       urlTest: '/screening',
-      questionnaireTest: (url) => /assessmentapi\.hirist\.tech\/v1\/questionnaire\?/.test(url),
+      questionnaireTest: (url) => /assessmentapi\.hirist\.(com|tech)\/v1\/questionnaire\?/.test(url),
       questionBox: '.screening-question-container',
       questionText: '.question-text',
       input: 'textarea, input[type=number], input[type=text]',
       option: 'button.pill-option',
       // Verified: the mandatory question's text div has this class.
       mandatory: '.mandatory-question',
-      // Not seen yet (radio / checkbox rows) — a guess, used only when no
-      // verified control is present.
-      choice: 'label:has(input[type=radio]), label:has(input[type=checkbox])',
+      // Radio / checkbox rows. Hirist puts the input BESIDE its label, inside
+      // a .radio-container (verified from the markup it reported 2026-12-05:
+      // <div class="radio-container-hirist radio-container"><input type=radio
+      // id=…-op-1><label for=…-op-1>…</label>), so the container is the
+      // choice; the driver clicks the label inside it. A label wrapping its
+      // input is still accepted.
+      choice: '.radio-container:has(input[type=radio]), .checkbox-container:has(input[type=checkbox]), label:has(input[type=radio]), label:has(input[type=checkbox])',
       submit: 'button[type=submit], button:has-text("Submit"), button:has-text("Next")',
       maxSteps: 3,
     },
     // Where a click can send you instead of applying.
     redirects: [
-      { test: '/registration/', reason: 'Hirist wants your profile finished before you apply (it opened /registration). Finish it on hirist.tech, then re-approve.' },
+      { test: '/registration/', reason: 'Hirist wants your profile finished before you apply (it opened /registration). Finish it on hirist.com, then re-approve.' },
       { test: 'assessment', reason: 'Hirist opened a screening test for this job — take it on the site, then re-approve.' },
     ],
   },

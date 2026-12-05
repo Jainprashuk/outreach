@@ -397,6 +397,19 @@ function makeDriver(meta) {
 
   // Close whatever the site opens after an application ("apply to 5 more at
   // this company", "are you active?", upsells). Only buttons that close.
+  // The visible dialog's class, heading and buttons, in one short line — or ''.
+  async function describeOpenDialog(page) {
+    return page.evaluate(() => {
+      const visible = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 40 && r.height > 40 && st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0'; };
+      const all = [...document.querySelectorAll('[role=dialog], [aria-modal=true], .modal, [class*=modal], [class*=dialog], [class*=drawer]')].filter(visible);
+      if (!all.length) return '';
+      const top = all.sort((x, y) => (y.textContent || '').length - (x.textContent || '').length)[0];
+      const text = (top.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+      const buttons = [...top.querySelectorAll('button')].map(b => (b.innerText || '').trim()).filter(Boolean).slice(0, 5);
+      return `[${String(top.className || top.tagName).slice(0, 60)}] "${text}"${buttons.length ? ` buttons: ${buttons.map(b => `"${b.slice(0, 20)}"`).join(', ')}` : ''}`;
+    }).catch(() => '');
+  }
+
   const DISMISS = [/^cancel$/i, /^close$/i, /^not now$/i, /^skip$/i, /^maybe later$/i, /^no,? thanks$/i, /^×$/];
   async function dismissModals(page) {
     for (let round = 0; round < 3; round++) {
@@ -571,7 +584,13 @@ function makeDriver(meta) {
             continue;
           }
           if (hasSelect) await box.locator('select').first().selectOption({ label: chosen }, { timeout: 5000 });
-          else await choices.nth(choiceLabels.indexOf(chosen)).click({ timeout: 5000 });
+          else {
+            // A choice may be a container with the input beside its label
+            // (Hirist): the label is what takes the click.
+            const c = choices.nth(choiceLabels.indexOf(chosen));
+            const lab = c.locator('label').first();
+            await ((await lab.count().catch(() => 0)) ? lab : c).click({ timeout: 5000 });
+          }
         } else {
           const isNumber = (await field.getAttribute('type').catch(() => '')) === 'number';
           const typed = isNumber ? ((/\d+(\.\d+)?/.exec(value) || [])[0] || '') : value;
@@ -613,6 +632,9 @@ function makeDriver(meta) {
     const want = job.sourceId != null ? String(job.sourceId) : null;
     let detail = null, sent = null, otherJob = null;
     const mandatory = new Set();
+    // Requests the site made after Apply was pressed: reported when nothing
+    // recognisable happened, so a changed endpoint shows up by name.
+    const afterClick = [];
     const onResponse = async (res) => {
       try {
         const u = res.url();
@@ -630,6 +652,9 @@ function makeDriver(meta) {
               for (const q of sec.detailedQuestions || []) if (q.mandatory) mandatory.add(String(q.question || '').replace(/\s+/g, ' ').trim().toLowerCase());
           }
           return;
+        }
+        if (state.clicked && m !== 'GET' && sameSite(u) && afterClick.length < 6) {
+          try { const x = new URL(u); afterClick.push(`${m} ${x.pathname} → ${res.status()}`); } catch (_) {}
         }
         if (!a.applyRequest || !a.applyRequest(u, m, post)) return;
         const id = a.jobIdOf ? a.jobIdOf(u, post) : null;
@@ -768,10 +793,19 @@ function makeDriver(meta) {
       if (redirect) return { outcome: 'skipped', terminal: true, reason: redirect.reason };
       await check(page, `the listing for "${job.title}" after clicking Apply`);
       // No request seen: a form or dialog opened instead. Nothing was sent;
-      // it is left to you rather than filled in blind.
+      // it is left to you rather than filled in blind. Say what is on screen
+      // (and any request the click made), so the next fix is exact.
+      const shown = await describeOpenDialog(page);
+      const extra = `${shown ? ` On screen: ${shown}.` : ''}${afterClick.length ? ` Requests after the click: ${afterClick.join('; ')}.` : ''}`;
+      for (const f of a.namedForms || []) {
+        if (await page.locator(f.selector).first().isVisible().catch(() => false)) {
+          await page.keyboard.press('Escape').catch(() => {});
+          return { outcome: 'skipped', terminal: true, reason: `${f.reason}${extra}` };
+        }
+      }
       await page.keyboard.press('Escape').catch(() => {});
       return { outcome: 'skipped', terminal: true,
-        reason: `${meta.label} asked for more before applying (a form opened after "${label || 'Apply'}"). Nothing was sent — apply on the site yourself.` };
+        reason: `${meta.label} asked for more before applying (a form opened after "${label || 'Apply'}"). Nothing was sent — apply on the site yourself.${extra}` };
     } finally {
       page.off('response', onResponse);
       page.off('popup', onPopup);

@@ -136,5 +136,13 @@ module.exports = {
     appliedLabel: /^(applied|application sent)$/i,
     applyRequest: (url, method) => method === 'POST' && /\/candidate_matching\/apply\/?(\?|$)/.test(url),
     blockRequests: [/\/candidate_matching\/apply_bulk\b/],
+    // Seen since 2026-12-02: on some jobs "Apply now" opens Instahyre's
+    // InstaScreen screening step (.instascreen-apply-modal, empty in the page
+    // until opened) instead of sending the application. Not filled in yet —
+    // its questions aren't recorded — so the job is skipped by name, with what
+    // the modal showed (driver.describeOpenDialog) for the next fix.
+    namedForms: [
+      { selector: '.instascreen-apply-modal', reason: 'Instahyre InstaScreen: this job asks you to complete Instahyre\'s screening step before it sends the application. Nothing was sent — apply on Instahyre yourself.' },
+    ],
   },
 };
