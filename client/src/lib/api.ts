@@ -2517,14 +2517,21 @@ export interface RecruiterRow {
   reasons: string[];
   /** Lookups run for this person (LinkedIn and email), and the latest. */
   lookups: { n: number; last: { kind: LookupKind; status: LookupStatus; at: string } } | null;
+  /** A LinkedIn search ever ran for them, on any of their jobs. */
+  linkedinTried: boolean;
+  /** Find email ever ran for them, on any of their jobs. */
+  emailTried: boolean;
 }
 export interface RecruiterBoard {
   rows: RecruiterRow[];
   truncated: boolean;
   counts: Record<RecruiterStage, number>;
+  /** In the current tab: people never searched on LinkedIn (and none known) / never given Find email. */
+  untried: { linkedin: number; email: number };
   jobsWithRecruiters: number;
 }
-export interface RecruiterQuery { platform?: PlatformScope; q?: string; posted?: number; applied?: boolean; tab?: RecruiterStage }
+export type RecruiterUntried = 'linkedin' | 'email';
+export interface RecruiterQuery { platform?: PlatformScope; q?: string; posted?: number; applied?: boolean; tab?: RecruiterStage; untried?: RecruiterUntried | null }
 export type RecruiterRef = { jobId: string; key: string };
 
 export type LookupKind = 'linkedin' | 'email';
@@ -2587,6 +2594,7 @@ export const listRecruitersApi = (p: RecruiterQuery) => {
   if (p.posted) qs.set('posted', String(p.posted));
   if (p.applied) qs.set('applied', '1');
   if (p.tab) qs.set('tab', p.tab);
+  if (p.untried) qs.set('untried', p.untried);
   return apiFetch<RecruiterBoard>(`/api/recruiters?${qs}`);
 };
 export const recruitersToOutreachApi = (items: RecruiterRef[], template: string) =>

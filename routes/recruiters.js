@@ -72,6 +72,7 @@ router.get('/', async (req, res) => {
       postedWithinDays: Number(req.query.posted) || null,
       appliedOnly: req.query.applied === '1',
       tab: String(req.query.tab || ''),
+      untried: ['linkedin', 'email'].includes(req.query.untried) ? req.query.untried : null,
     });
     res.json(board);
   } catch (err) { err500(res, err); }

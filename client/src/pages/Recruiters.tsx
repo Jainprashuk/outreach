@@ -14,7 +14,7 @@ import { CATEGORY_LABELS, CATEGORY_BADGE_CLASS } from '../lib/format';
 import {
   backfillRecruitersApi, findRecruiterEmailApi, findRecruiterEmailsApi, findRecruiterLinkedinAnyApi,
   listRecruitersApi, moveProspectsApi, recruitersToOutreachApi, updateProspectApi,
-  type CompanyCandidate, type PlatformScope, type RecruiterBoard, type RecruiterRef, type RecruiterRow, type RecruiterStage,
+  type CompanyCandidate, type PlatformScope, type RecruiterBoard, type RecruiterRef, type RecruiterRow, type RecruiterStage, type RecruiterUntried,
 } from '../lib/api';
 
 // Recruiters the job platforms named, one row per person, and the two ways out:
@@ -52,6 +52,23 @@ const CONTACT_LABEL: Record<string, string> = {
   bounced: 'Bounced', failed: 'Failed', blocked: 'Blocked', 'in-campaign': 'In a campaign', closed: 'Closed', 'no-openings': 'No openings', 'in-review': 'In review',
 };
 
+/** The status badge the Outreach column shows — also what its filter picks from. */
+const outreachLabel = (r: RecruiterRow) => {
+  const o = r.outreach;
+  if (!o) return r.contact ? CONTACT_LABEL[r.contact.status] || r.contact.status : 'Moved';
+  return o.status === 'queued' && o.approval === 'pending' ? 'Pending approval' : CONTACT_LABEL[o.status] || o.status;
+};
+type ColFilters = { person: string; company: string; jobs: string; email: string; outreach: string };
+const NO_COL_FILTERS: ColFilters = { person: '', company: '', jobs: '', email: '', outreach: '' };
+const has = (hay: (string | null | undefined)[], needle: string) =>
+  !needle.trim() || hay.filter(Boolean).join(' ').toLowerCase().includes(needle.trim().toLowerCase());
+const matchesCols = (r: RecruiterRow, f: ColFilters) =>
+  has([r.name, r.title, r.agency ? 'agency' : ''], f.person)
+  && has([r.company, r.recruiterCompany], f.company)
+  && has(r.jobs.flatMap(j => [j.title, j.company, PLATFORM_LABEL[j.platform] || j.platform]), f.jobs)
+  && has([r.email, r.prospect?.email], f.email)
+  && (!f.outreach || outreachLabel(r) === f.outreach);
+
 export default function Recruiters() {
   const toast = useToast();
   const [tab, setTab] = useState<RecruiterStage>('has-email');
@@ -74,6 +91,11 @@ export default function Recruiters() {
   const [editing, setEditing] = useState<string | null>(null);
   const [view, setView] = useState<'board' | 'history'>('board');
   const [historyFor, setHistoryFor] = useState<RecruiterRow | null>(null);
+  // Name only: people never searched on LinkedIn / never given Find email.
+  const [untried, setUntried] = useState<RecruiterUntried | null>(null);
+  // In outreach: a filter per column, applied to the loaded rows.
+  const [colFilters, setColFilters] = useState<ColFilters>(NO_COL_FILTERS);
+  useEffect(() => { if (tab !== 'name-only') setUntried(null); if (tab !== 'in-outreach') setColFilters(NO_COL_FILTERS); }, [tab]);
 
   useEffect(() => { const t = setTimeout(() => setQDebounced(q), 300); return () => clearTimeout(t); }, [q]);
 
@@ -81,15 +103,18 @@ export default function Recruiters() {
     if (!quiet) setLoading(true);
     setError('');
     try {
-      setBoard(await listRecruitersApi({ platform, q: qDebounced, posted, applied, tab }));
+      setBoard(await listRecruitersApi({ platform, q: qDebounced, posted, applied, tab, untried: tab === 'name-only' ? untried : null }));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load recruiters');
     } finally { setLoading(false); }
-  }, [platform, qDebounced, posted, applied, tab]);
+  }, [platform, qDebounced, posted, applied, tab, untried]);
 
   useEffect(() => { setSelected(new Set()); load(); }, [load]);
 
-  const rows = board?.rows || [];
+  const loaded = board?.rows || [];
+  const colFiltered = tab === 'in-outreach' && Object.values(colFilters).some(v => v.trim());
+  const rows = useMemo(() => (colFiltered ? loaded.filter(r => matchesCols(r, colFilters)) : loaded), [loaded, colFiltered, colFilters]);
+  const outreachOptions = useMemo(() => [...new Set(loaded.map(outreachLabel))].sort(), [loaded]);
   const byId = useMemo(() => new Map(rows.map(r => [r.id, r])), [rows]);
   const picked = [...selected].map(id => byId.get(id)).filter(Boolean) as RecruiterRow[];
   const movable = picked.filter(r => r.stage === 'has-email' || r.stage === 'email-found');
@@ -224,6 +249,24 @@ export default function Recruiters() {
 
       {view === 'history' ? <LookupHistoryView /> : <>
 
+      {view === 'board' && tab === 'name-only' && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+          <span style={{ fontSize: 12, color: 'var(--text2)' }}>Never tried:</span>
+          {([
+            { k: 'linkedin', icon: 'ti-brand-linkedin', l: 'LinkedIn search', tip: 'People nobody has searched LinkedIn for yet, and whose profile isn’t known' },
+            { k: 'email', icon: 'ti-mail-search', l: 'Email search', tip: 'People Find email has never run for' },
+          ] as const).map(b => (
+            <button key={b.k} type="button" title={b.tip} aria-pressed={untried === b.k}
+              className={`btn btn-sm${untried === b.k ? ' btn-primary' : ''}`}
+              onClick={() => setUntried(u => (u === b.k ? null : b.k))}>
+              <i className={`ti ${b.icon}`} /> {b.l}
+              <span style={{ marginLeft: 5, opacity: 0.7, fontSize: 11 }}>{board?.untried ? board.untried[b.k] : '·'}</span>
+            </button>
+          ))}
+          {untried && <button type="button" className="btn btn-sm" onClick={() => setUntried(null)}><i className="ti ti-x" /> Show everyone</button>}
+        </div>
+      )}
+
       {tab === 'name-only' && rows.length > 0 && (
         <div className="info-box" style={{ marginBottom: 12 }}>
           <i className="ti ti-info-circle" style={{ flexShrink: 0, marginTop: 1 }} />
@@ -246,6 +289,33 @@ export default function Recruiters() {
                 : <th title="How worth emailing they are now — hover a score for why">Priority</th>}
               <th />
             </tr>
+            {tab === 'in-outreach' && (
+              <tr className="col-filters">
+                <th className="cb-col" />
+                {(['person', 'company', 'jobs', 'email'] as const).map(k => (
+                  <th key={k} style={{ fontWeight: 400 }}>
+                    <input type="search" value={colFilters[k]} placeholder="Filter…" aria-label={`Filter ${k}`}
+                      onChange={e => setColFilters(f => ({ ...f, [k]: e.target.value }))}
+                      style={{ width: '100%', minWidth: 80, fontSize: 12, padding: '3px 6px' }} />
+                  </th>
+                ))}
+                <th style={{ fontWeight: 400 }}>
+                  <select value={colFilters.outreach} aria-label="Filter outreach status"
+                    onChange={e => setColFilters(f => ({ ...f, outreach: e.target.value }))}
+                    style={{ width: '100%', minWidth: 110, fontSize: 12, padding: '3px 6px' }}>
+                    <option value="">Any status</option>
+                    {outreachOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                </th>
+                <th style={{ textAlign: 'right', fontWeight: 400 }}>
+                  {colFiltered && (
+                    <button type="button" className="btn btn-xs" onClick={() => setColFilters(NO_COL_FILTERS)} title="Clear the column filters">
+                      <i className="ti ti-x" /> {rows.length}/{loaded.length}
+                    </button>
+                  )}
+                </th>
+              </tr>
+            )}
           </thead>
           <tbody>
             {loading ? (
@@ -311,7 +381,7 @@ export default function Recruiters() {
           </tbody>
         </table>
       </div>
-      {board?.truncated && <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 8 }}>Showing the top {rows.length}. Narrow the filters to see the rest.</div>}
+      {board?.truncated && <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 8 }}>Showing the top {loaded.length}. Narrow the filters to see the rest.</div>}
 
       <div className={`bulk-bar${selected.size > 0 ? ' visible' : ''}`}>
         <span className="bb-count">{selected.size} selected</span>
@@ -427,7 +497,7 @@ function OutreachCell({ r }: { r: RecruiterRow }) {
   const replied = REPLIED.includes(o.status);
   const problem = PROBLEM.includes(o.status);
   const pending = o.status === 'queued' && o.approval === 'pending';
-  const label = pending ? 'Pending approval' : CONTACT_LABEL[o.status] || o.status;
+  const label = outreachLabel(r);
   const cls = replied ? 'badge-sent' : problem ? 'badge-rejected' : pending ? 'badge-pending' : 'badge-queued';
   const lines: { icon: string; text: string; title?: string }[] = [];
   if (o.sentAt) lines.push({ icon: 'ti-send', text: `Sent ${fmtAgo(o.sentAt)}`, title: new Date(o.sentAt).toLocaleString() });
