@@ -490,8 +490,32 @@ export default function ScrapePanel({ open, onOpen, onImported, onHelp }: Props)
             ))}
           </div>
 
+          {/* The schedule keeps its own saved query list — ticking boxes above
+              changes only the next manual run until it's saved here. Without
+              this row the list silently froze at whatever was picked when the
+              schedule was first switched on. One-off searches stay manual-only. */}
+          {(() => {
+            const savedSet = new Set(sch.queries);
+            const differs = picked.size !== savedSet.size || [...picked].some(q => !savedSet.has(q));
+            return (
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                <span className="page-info">
+                  Schedule uses <strong>{sch.queries.length}</strong>{' '}
+                  {sch.queries.length === 1 ? 'search' : 'searches'}
+                  {differs && ` — you have ${picked.size} selected above`}.
+                </span>
+                {differs && picked.size > 0 && (
+                  <button className="btn btn-xs btn-primary" type="button"
+                    onClick={() => saveSchedule({ queries: [...picked] })}>
+                    <i className="ti ti-device-floppy" /> Use these {picked.size} for the schedule
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="page-info" style={{ marginTop: 10 }}>
-            Runs at {sch.time} {sch.timezone} using the searches selected above. One run a day is the
+            Runs at {sch.time} {sch.timezone} using the schedule's saved searches. One run a day is the
             safe ceiling — the scraper's caps assume an attended run, and over-running is what gets a
             LinkedIn account restricted.
           </div>
