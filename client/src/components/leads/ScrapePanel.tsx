@@ -53,6 +53,12 @@ function readiness(s: ScrapeStatus): Readiness {
       text: 'Worker has never checked in. Set it up on your computer — see the setup guide.' };
   }
   if (!worker.online) {
+    // The cloud worker never sleeps, so offline there means the container is
+    // down, not a closed lid — no point telling anyone to wake a computer.
+    if (worker.screenUrl) {
+      return { tone: 'idle', icon: 'ti-cloud-off', verb: 'Queue scrape',
+        text: 'The cloud worker is not checking in. This will be queued and run when it is back.' };
+    }
     const when = worker.nextWakeAt
       ? `at the next wake, ${fmtTime(worker.nextWakeAt)}`
       : 'when your computer is next awake';
@@ -214,7 +220,9 @@ export default function ScrapePanel({ open, onOpen, onImported, onHelp }: Props)
     try {
       await queueScrapeApi(queries.slice(0, MAX_QUERIES));
       toast(status && !status.worker.online
-        ? 'Queued. Your Mac is asleep, so it will run when it next wakes.'
+        ? (status.worker.screenUrl
+          ? 'Queued. The cloud worker is offline, so it will run when it is back.'
+          : 'Queued. Your Mac is asleep, so it will run when it next wakes.')
         : 'Scrape started.', 'success');
       setEditing(false);
       await load(); loadRuns();
@@ -520,7 +528,9 @@ export default function ScrapePanel({ open, onOpen, onImported, onHelp }: Props)
             LinkedIn account restricted.
           </div>
 
-          {sch.enabled && !status.worker.nextWakeAt && (
+          {/* pmset is macOS-only: the cloud worker (screenUrl set) always reports
+              no wake, and doesn't need one — it's always on. */}
+          {sch.enabled && !status.worker.screenUrl && !status.worker.nextWakeAt && (
             <div className="info-box" style={{ marginTop: 10, background: 'var(--amber-bg)', color: 'var(--amber)' }}>
               <i className="ti ti-zzz" />
               <span>
