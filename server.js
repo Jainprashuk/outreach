@@ -634,6 +634,10 @@ app.use('/api/reports', requireDb, require('./routes/reports'));
 app.use('/api/logs', requireDb, require('./routes/logs'));
 app.use('/api/contacts', requireDb, require('./routes/contacts'));
 app.use('/api/actions', requireDb, require('./routes/actions'));
+// The command palette (⌘K): search across every record, and "Ask" — plain English
+// turned into proposed actions the user confirms. Both only read.
+app.use('/api/search', requireDb, require('./routes/search'));
+app.use('/api/command', requireDb, require('./routes/command'));
 app.use('/api/notifications', requireDb, require('./routes/notifications'));
 app.use('/api/pulse', requireDb, require('./routes/pulse'));
 app.use('/api/runs', requireDb, require('./routes/runs'));

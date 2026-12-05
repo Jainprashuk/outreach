@@ -12,6 +12,7 @@ import NotificationBell from './NotificationBell';
 import UserMenu from './UserMenu';
 import AiKeyBanner from './AiKeyBanner';
 import IdlePauseBanner from './IdlePauseBanner';
+import { NAV_ITEMS, type NavItemDef } from '../lib/navItems';
 
 /** One sidebar link. The label sits in its own span so the collapsed rail can hide it
  *  with CSS, and carries a native tooltip while collapsed since the text is gone. */
@@ -52,6 +53,12 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
   useEffect(() => {
     try { localStorage.setItem('outreach-sidebar', collapsed ? 'collapsed' : 'open'); } catch { /* private mode */ }
   }, [collapsed]);
+  // The command palette's "Toggle sidebar".
+  useEffect(() => {
+    const onToggle = () => setCollapsed(c => !c);
+    window.addEventListener('outreach:toggle-sidebar', onToggle);
+    return () => window.removeEventListener('outreach:toggle-sidebar', onToggle);
+  }, []);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
 
@@ -68,7 +75,11 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
 
   // The routes worth reaching in one click stay at the top level; the rest
   // live in a group that remembers whether it was open.
-  const OTHERS = ['/companies', '/library', '/logs', '/add-contacts', '/templates', '/blocklist', '/export-contacts'];
+  const visible = NAV_ITEMS.filter(n => (!n.adminOnly || isAdmin) && (!n.libraryOnly || canSeeLibrary));
+  const mainItems = visible.filter(n => n.group === 'main');
+  const otherItems = visible.filter(n => n.group === 'others');
+  const adminItems = visible.filter(n => n.group === 'admin');
+  const OTHERS = otherItems.map(n => n.to);
   const inOthers = OTHERS.some(p => pathname === p || pathname.startsWith(p + '/'));
   const [othersOpen, setOthersOpen] = useState(() => {
     try { return localStorage.getItem('outreach-nav-others') === 'open'; } catch { return false; }
@@ -84,8 +95,15 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
   const needsYou = actionQueue.counts['needs-you'];
 
   const close = () => setMenuOpen(false);
-  const item = (to: string, icon: string, label: string, tip: string, extra: { end?: boolean; badge?: number; badgeTitle?: string } = {}) => (
-    <NavItem to={to} icon={icon} label={label} tip={tip} collapsed={collapsed} onNavigate={close} {...extra} />
+
+  // Badges stay here: they're live counts, not part of the page list.
+  const BADGES: Record<string, { badge?: number; badgeTitle?: string }> = {
+    '/mailbox': { badge: needsYou, badgeTitle: 'Replies waiting on you' },
+    '/interviews': { badge: needsAttention, badgeTitle: 'Interviews coming up, waiting for an outcome, or due a follow-up' },
+  };
+  const navLink = (n: NavItemDef) => (
+    <NavItem key={n.to} to={n.to} end={n.end} icon={n.icon} label={n.label} tip={n.tip}
+      collapsed={collapsed} onNavigate={close} {...BADGES[n.to]} />
   );
 
   const nav = (
@@ -100,24 +118,8 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
         </button>
       </div>
       {!minimal && (<>
-      {item('/', 'ti-layout-dashboard', 'Dashboard', 'Your outreach at a glance — replies waiting on you, sent, bounced and follow-ups due — with every contact below it.', { end: true })}
-      {item('/analytics', 'ti-chart-histogram', 'Analytics', 'How your outreach is doing: the reply funnel, which templates and companies work, response speed — plus reports as a PDF or by email.')}
-      {/* Your order (2026-11-28): Dashboard, Analytics, Mailbox, Jobs, Job
-          Platforms, Discover, Leads, Contacts, Interviews; Campaigns after them,
-          Companies under Others. Recruiters (2026-12-03) sits before Discover,
-          the page it hands name-only people to. */}
-      {item('/mailbox', 'ti-mail-opened', 'Mailbox', 'Replies to your emails. “Needs you” lists the ones waiting for your answer — reply right from here.',
-        { badge: needsYou, badgeTitle: 'Replies waiting on you' })}
-      {item('/jobs', 'ti-briefcase', 'Jobs', 'Every role from Naukri, Instahyre, Hirist, Cutshort and Wellfound in one pipeline — review, apply, follow up — with who you’ve emailed at each company and a one-click way to find people there.')}
-      {item('/job-platforms', 'ti-briefcase-2', 'Job Platforms', 'Naukri, Instahyre, Hirist, Cutshort and Wellfound in one place: harvests jobs, applies to the ones you approve and tracks what recruiters do, using a worker on your computer for each platform.')}
-      {item('/rules', 'ti-adjustments-horizontal', 'Rule engine', 'Scoring policies: the rules that give each job its fit score and decide whether it can be auto-approved. Build one, try it on a real job, and assign it to a platform.')}
-      {item('/recruiters', 'ti-user-star', 'Recruiters', 'The recruiters job platforms named for your jobs, one row per person. Move the ones with an email to outreach, or find the email for the rest.')}
-      {item('/discover', 'ti-compass', 'Discover', 'Type a company: find people who work there and guess their work email. You choose who moves to outreach.')}
-      {item('/leads', 'ti-target-arrow', 'Leads', 'Hiring posts collected from LinkedIn, with recruiters’ emails and apply links. Move the good ones to outreach.')}
-      {item('/contacts', 'ti-users', 'Contacts', 'Everyone in your outreach. Search and filter by status, edit details, or pick people to email.')}
-      {item('/interviews', 'ti-user-check', 'Interviews', 'People who got back to you, and the interviews in progress — stages, dates and reminders.',
-        { badge: needsAttention, badgeTitle: 'Interviews coming up, waiting for an outcome, or due a follow-up' })}
-      {item('/campaigns', 'ti-calendar-repeat', 'Campaigns', 'Hands-off sending: give it a list and it emails a set number of people a day for you.')}
+      {/* The list itself is lib/navItems.ts, shared with the command palette. */}
+      {mainItems.map(navLink)}
 
       <button type="button" className={`nav-item nav-group${inOthers && !othersOpen ? ' has-active' : ''}`}
         aria-expanded={showOthers} aria-controls="nav-others" title={collapsed ? 'Others' : undefined}
@@ -126,23 +128,15 @@ export default function Layout({ title, subtitle, actions, children, wide, minim
         <i className={`ti ti-chevron-down nav-caret${showOthers ? ' open' : ''}`} />
       </button>
       <div id="nav-others" className="nav-children" hidden={!showOthers}>
-        {/* Display only — requireLibraryAccess re-checks on every request. Hidden
-            unless an admin turned it on for this account. */}
-        {canSeeLibrary && item('/library', 'ti-books', 'Library', 'Contacts, leads, Discover people and companies from every user, in one shared list. Only the details — never anyone’s sends or replies. Add the ones you want to your outreach.')}
-        {item('/companies', 'ti-building', 'Companies', 'One page per company: your contacts there from every source, LinkedIn posts, Naukri jobs, interviews, the email format and whether it’s worth searching.')}
-        {item('/logs', 'ti-list-details', 'Logs', 'A record of everything the app did — sends, imports, scrapes, errors — for checking what happened and when.')}
-        {item('/add-contacts', 'ti-user-plus', 'Add Contacts', 'Add people to your outreach — upload a CSV or type them in.')}
-        {item('/profile-card', 'ti-id-badge-2', 'Profile Card', 'One public link with your LinkedIn, GitHub, LeetCode, projects and resume. Drop it into emails with {{profileLink}}.')}
-        {item('/templates', 'ti-file-text', 'Templates', 'The emails you send, written once with {{name}}-style blanks that fill in for each person.')}
-        {item('/blocklist', 'ti-ban', 'Blocklist', 'Addresses and whole companies that must never be emailed.')}
-        {item('/export-contacts', 'ti-file-export', 'Export Contacts', 'Download your contacts as a spreadsheet, or share a read-only link to them.')}
+        {/* Library is display only — requireLibraryAccess re-checks on every request. */}
+        {otherItems.map(navLink)}
       </div>
 
       {/* Settings and Sign out live in the top-bar user menu (UserMenu.tsx).
           Display only. routes/admin.js re-checks isAdmin on every request and is
           the actual boundary; hiding the link just keeps it out of the way. */}
       {isAdmin && <div className="nav-section-label">Account</div>}
-      {isAdmin && item('/admin', 'ti-shield-lock', 'Admin', 'Manage who can use the app and see app-wide numbers. Admins only.')}
+      {adminItems.map(navLink)}
       </>)}
       <div className="sidebar-bottom">
         <button className="theme-toggle" type="button" onClick={toggleTheme}

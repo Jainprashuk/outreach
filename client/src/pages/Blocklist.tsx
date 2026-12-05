@@ -5,6 +5,7 @@ import { CardSkeleton } from '../components/Skeleton';
 import {
   type BlocklistEntry, loadBlocklistApi, createBlocklistEntryApi, deleteBlocklistEntryApi,
 } from '../lib/api';
+import { useDataChanged } from '../hooks/useDataChanged';
 
 export default function Blocklist() {
   const toast = useToast();
@@ -21,6 +22,8 @@ export default function Blocklist() {
   };
 
   useEffect(load, []);
+  // Blocked or unblocked from the command palette.
+  useDataChanged(['blocklist'], load);
 
   const add = async () => {
     const v = value.trim();

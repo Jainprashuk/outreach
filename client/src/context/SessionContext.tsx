@@ -66,6 +66,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Per-viewer UI state is not namespaced by account, so it must not survive
       // a sign-out into the next person's session on a shared browser.
       try { localStorage.removeItem('activeJobId'); } catch { /* blocked storage */ }
+      // The command palette's recent picks (components/palette/recents.ts).
+      try { localStorage.removeItem('outreach-palette-recent'); } catch { /* blocked storage */ }
       // Same for the browser copy of your leads (lib/leadCache.ts).
       await clearLeadCache().catch(() => {});
       window.location.href = '/login';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import Switch from '../components/Switch';
 import VariablePills from '../components/VariablePills';
@@ -52,6 +52,19 @@ export default function Templates() {
     }
     setModalOpen(true);
   };
+
+  // ?edit=<key> (the command palette) opens that template once templates are loaded;
+  // ?new=1 opens a blank one.
+  const [params, setParams] = useSearchParams();
+  const editParam = params.get('edit');
+  const newParam = params.get('new');
+  useEffect(() => {
+    if (loading || (!editParam && !newParam)) return;
+    if (editParam && app.templates[editParam]) openModal(editParam);
+    else if (newParam) openModal();
+    setParams(p => { const n = new URLSearchParams(p); n.delete('edit'); n.delete('new'); return n; }, { replace: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, editParam, newParam]);
 
   const insertVariable = (key: string) => {
     const el = lastFocused.current === 'subject' ? subjectRef.current : bodyRef.current;

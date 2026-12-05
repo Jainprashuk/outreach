@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import Avatar from '../components/Avatar';
 import ConfidenceBadge from '../components/ConfidenceBadge';
@@ -58,8 +58,12 @@ export default function Recruiters() {
   const [platform, setPlatform] = useState<PlatformScope>('all');
   const [posted, setPosted] = useState(0);
   const [applied, setApplied] = useState(false);
-  const [q, setQ] = useState('');
-  const [qDebounced, setQDebounced] = useState('');
+  // ?q= (the command palette) fills the search.
+  const [linkParams] = useSearchParams();
+  const [q, setQ] = useState(() => linkParams.get('q') || '');
+  const [qDebounced, setQDebounced] = useState(() => linkParams.get('q') || '');
+  const linkQ = linkParams.get('q');
+  useEffect(() => { if (linkQ !== null) setQ(linkQ); }, [linkQ]);
   const [board, setBoard] = useState<RecruiterBoard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

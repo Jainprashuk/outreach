@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
@@ -68,6 +69,9 @@ export default function Settings() {
   const [chartLoading, setChartLoading] = useState(false);
   const resumeInputRef = useRef<HTMLInputElement>(null);
   const [sec, setSec] = useState<SecId>(secFromHash);
+  // The command palette links to a section while Settings may already be open.
+  const { hash } = useLocation();
+  useEffect(() => { if (hash) setSec(secFromHash()); }, [hash]);
   const [aiAccess, setAiAccess] = useState<AiAccess | null>(null);
   const [disc, setDisc] = useState<DiscoveryConfigView | null>(null);
   const [workerOn, setWorkerOn] = useState<boolean | null>(null);

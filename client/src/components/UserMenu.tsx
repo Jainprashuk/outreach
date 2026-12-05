@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import Avatar from './Avatar';
+import { usePalette } from './palette/PaletteContext';
 
 /** Who is signed in, top right. Name on the button; email, Settings and Sign out inside. */
 /**
@@ -19,6 +20,7 @@ function displayName(name: string | undefined, email: string) {
 export default function UserMenu() {
   const { user, logout } = useSession();
   const navigate = useNavigate();
+  const palette = usePalette();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -54,6 +56,9 @@ export default function UserMenu() {
             <strong>{display}</strong>
             <span>{user.email}</span>
           </div>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); palette.open(); }}>
+            <i className="ti ti-search" /> Search &amp; commands <kbd className="cmdk-kbd usermenu-kbd">{palette.shortcutLabel}</kbd>
+          </button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); navigate('/settings'); }}>
             <i className="ti ti-settings" /> Settings
           </button>

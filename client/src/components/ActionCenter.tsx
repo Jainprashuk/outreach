@@ -12,6 +12,7 @@ import {
 } from '../lib/api';
 import { relativeTime } from '../lib/format';
 import CreateContactCampaignModal from './CreateContactCampaignModal';
+import { usePalette } from './palette/PaletteContext';
 
 const POLL_MS = 3 * 60 * 1000;
 const MAILBOX_STALE_MS = 2 * 60 * 60 * 1000;
@@ -64,6 +65,7 @@ export default function ActionCenter() {
   const enabled = !!owner && !sessionLoading;
 
   const [open, setOpen] = useState(false);
+  const palette = usePalette();
   const [summary, setSummary] = useState<ActionCenterSummary | null>(null);
   const [scrape, setScrape] = useState<ScrapeStatus | null>(null);
   // Every job platform that is switched on (Naukri, Instahyre, Hirist).
@@ -352,6 +354,16 @@ export default function ActionCenter() {
       <div className="ac-wrap" ref={wrapRef}>
         {open && (
           <div className="ac-dial" role="menu" aria-label="Action Center" onScroll={() => setTip(null)}>
+            {/* Everything else the app can do: the command palette. */}
+            <div className="ac-group-stack">
+              <button type="button" role="menuitem" className="ac-chip tone-plain ac-chip-palette"
+                aria-label={`Search & commands (${palette.shortcutLabel})`}
+                onClick={() => { setOpen(false); palette.open(); }}>
+                <i className="ti ti-search" />
+                <span className="ac-chip-label">Search &amp; commands</span>
+                <kbd className="cmdk-kbd">{palette.shortcutLabel}</kbd>
+              </button>
+            </div>
             {!s && <div className="ac-chip ac-chip-muted"><i className="ti ti-loader-2 ac-spin" /> Loading…</div>}
             {s && GROUPS.map(g => {
               const list = rows.filter(r => r.group === g.key).sort((a, b) => rank(a.id) - rank(b.id));

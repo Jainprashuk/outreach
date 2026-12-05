@@ -2967,7 +2967,7 @@ export const adminSendingTimelineApi = (range: TimelineRange, scope: TimelineSco
   apiFetch<Timeline>(`/api/admin/sending/timeline?range=${range}&scope=${scope}`);
 
 // ── Admin: Gemini logs ───────────────────────────────────────────────────────
-export type AiFeature = 'classify' | 'draft' | 'discover' | 'sources' | 'naukri' | 'applynote' | 'profilecard' | 'other';
+export type AiFeature = 'classify' | 'draft' | 'discover' | 'sources' | 'naukri' | 'applynote' | 'profilecard' | 'command' | 'other';
 export type AiOutcome = 'ok' | 'rate-limited' | 'auth' | 'transient' | 'bad-output' | 'aborted';
 export interface AiTokens { input?: number | null; output?: number | null; thinking?: number | null; total?: number | null }
 export interface AiContext { contactEmail?: string | null; contactName?: string | null; contactId?: string | null; company?: string | null }
@@ -3302,3 +3302,46 @@ export const scoringJobsApi = (platform: PlatformId, q = '') =>
 /** What a policy (saved, or the unsaved draft) does with one job. Writes nothing. */
 export const simulateScoringApi = (body: { platform: PlatformId; jobId: string; policyId?: string; policy?: Partial<ScoringPolicy>; overrides?: SimOverrides }) =>
   apiFetch<SimulateResult>(`${SP}/simulate`, { method: 'POST', body: JSON.stringify(body) });
+
+// ── Command palette (components/palette) ──────────────────────────────────────
+export type SearchEntityType =
+  | 'contact' | 'lead' | 'job' | 'interview' | 'campaign' | 'template'
+  | 'prospect' | 'recruiter' | 'rule' | 'blocklist' | 'company';
+
+/** One record matching the palette's search. `meta` carries what its actions need. */
+export interface SearchResult {
+  type: SearchEntityType;
+  id: string;
+  title: string;
+  subtitle: string;
+  meta: Record<string, any>;
+}
+
+export const searchApi = (q: string, signal?: AbortSignal) =>
+  apiFetch<{ results: SearchResult[]; tookMs: number }>(`/api/search?q=${encodeURIComponent(q)}`, { signal });
+
+export type TargetType = 'contact' | 'job' | 'interview' | 'lead' | 'campaign';
+
+export interface CommandIntent {
+  action: string;
+  args: Record<string, any>;
+  target?: { type: TargetType; filters: Record<string, string | number>; max: number };
+  danger?: 'confirm';
+}
+
+export type InterpretResult =
+  | { intents: CommandIntent[]; explain: string; dropped?: number }
+  | { unsupported: true; explain: string }
+  | { unavailable: 'no-ai-key' };
+
+/** The AI reads a sentence and proposes actions. Nothing runs on the server. */
+export const interpretCommandApi = (text: string) =>
+  apiFetch<InterpretResult>('/api/command/interpret', { method: 'POST', body: JSON.stringify({ text }) });
+
+/** The records an intent's filters pick, for its preview. */
+export const searchTargetsApi = (type: TargetType, filters: Record<string, string | number>) => {
+  const qs = new URLSearchParams({ type });
+  for (const [k, v] of Object.entries(filters)) qs.set(k, String(v));
+  return apiFetch<{ count: number; capped: boolean; ids: string[]; items: Array<{ id: string; title: string; subtitle: string }> }>(
+    `/api/search/targets?${qs}`);
+};

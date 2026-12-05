@@ -12,6 +12,7 @@ import {
   CAMPAIGN_STATUS_LABEL, daysRemaining, dueSince, fmtCountdown,
   fmtHour, fmtIst, fromNow, isCronStale, nextRunAt, projectedFinish,
 } from '../../lib/campaigns';
+import { useDataChanged } from '../../hooks/useDataChanged';
 
 type CampaignTab = 'all' | 'active' | 'finished' | 'sending';
 
@@ -45,6 +46,8 @@ export default function CampaignList() {
     setCampaigns(list);
     if (m) setMeta(m);
   };
+  // Paused / resumed / run from the command palette.
+  useDataChanged(['campaign'], () => { load().catch(() => {}); });
 
   useEffect(() => { load().catch((e) => toast(e.message, 'error')); }, []);
 

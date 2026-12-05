@@ -21,5 +21,11 @@ export function useTheme() {
     });
   }, []);
 
+  // The command palette's "Toggle dark mode" (it has no theme state of its own).
+  useEffect(() => {
+    window.addEventListener('outreach:toggle-theme', toggleTheme);
+    return () => window.removeEventListener('outreach:toggle-theme', toggleTheme);
+  }, [toggleTheme]);
+
   return { theme, toggleTheme };
 }

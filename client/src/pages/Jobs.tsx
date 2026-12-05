@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { FitBadge } from '../components/naukri/ReviewQueue';
 import SelectionBar from '../components/naukri/SelectionBar';
@@ -21,6 +21,7 @@ import {
   type CompanyOutreach, type NaukriApplyStatus, type NaukriJob, type NaukriJobQuery, type PlatformScope,
 } from '../lib/api';
 import { autoPick } from '../lib/prospects';
+import { useDataChanged } from '../hooks/useDataChanged';
 
 // Every role from every job platform in one pipeline, with where each company
 // stands in your outreach. Job Platforms stays the place for workers and setup;
@@ -308,6 +309,19 @@ export default function Jobs() {
   };
 
   const [stage, setStage] = useState<Stage>('review');
+  // ?q=<text>&stage=<stage> (the command palette): open My jobs on that stage with the
+  // search filled in. Read whenever the link changes, then dropped from the URL.
+  const [linkParams, setLinkParams] = useSearchParams();
+  const linkQ = linkParams.get('q');
+  useEffect(() => {
+    if (linkQ === null) return;
+    const st = linkParams.get('stage');
+    setScope('mine');
+    if (st && STAGES.some(x => x.key === st)) setStage(st as Stage);
+    setQ(linkQ);
+    setLinkParams(p => { const n = new URLSearchParams(p); n.delete('q'); n.delete('stage'); return n; }, { replace: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkQ]);
   const [platform, setPlatform] = useState<PlatformScope>('all');
   const [skipSub, setSkipSub] = useState<'' | 'needs-answer' | 'company-site' | 'other-skipped'>('');
   const [recStage, setRecStage] = useState<'' | 'none' | 'viewed' | 'shortlisted' | 'contacted' | 'not-shortlisted'>('');
@@ -374,6 +388,8 @@ export default function Jobs() {
   useEffect(() => { if (stage !== 'skipped') setSkipSub(''); if (stage !== 'applied') setRecStage(''); }, [stage]);
 
   const refresh = async () => { await Promise.all([load(), loadCounts()]); };
+  // A job decided or skipped from the command palette.
+  useDataChanged(['job'], () => { refresh().catch(() => {}); });
 
   const act = async (fn: () => Promise<{ updated?: number; run?: unknown } | unknown>, done: string) => {
     setBusy(true);

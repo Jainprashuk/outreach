@@ -36,6 +36,8 @@ import {
 } from '../lib/api';
 import { CATEGORY_OPTIONS, actionReasonLabel, relativeDay } from '../lib/format';
 import '../styles/mailbox-redesign.css';
+import { usePageCommands } from '../components/palette/PaletteContext';
+import { entityCommands } from '../components/palette/commands';
 
 type Tab = ActionBucket | 'important' | 'all' | 'sent';
 // Tabs not drawn from the server's action queue (no done/snooze selection).
@@ -138,6 +140,19 @@ export default function Mailbox() {
   const [error, setError] = useState('');
   // ?contact=<id> opens that conversation (linked from a Company page).
   const [selectedId, setSelectedId] = useState<string | null>(params.get('contact'));
+  // The command palette can open a conversation while the Mailbox is already showing,
+  // and ?compose=1 asks for the reply box open. Read once per link, then dropped.
+  const linkedContact = params.get('contact');
+  const [composeFor, setComposeFor] = useState<string | null>(params.get('compose') === '1' ? linkedContact : null);
+  useEffect(() => {
+    if (!linkedContact) return;
+    setSelectedId(linkedContact);
+    if (params.get('compose') === '1') {
+      setComposeFor(linkedContact);
+      setParams(p => { const n = new URLSearchParams(p); n.delete('compose'); return n; }, { replace: true });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedContact, params.get('compose')]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [busyAction, setBusyAction] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
@@ -343,6 +358,18 @@ export default function Mailbox() {
 
   const selected = shown.find(c => c.id === selectedId) || null;
   const selectedItem = selected ? queue.byId.get(selected.id) || null : null;
+  // ⌘K on an open conversation offers its actions first (Mark done, Snooze, Draft…).
+  usePageCommands(() => {
+    if (!selected) return null;
+    const entity = {
+      type: 'contact' as const, id: selected.id, title: selected.name || selected.email,
+      subtitle: selected.company || selected.email,
+      meta: { email: selected.email, company: selected.company || '', queue: selectedItem ? (selectedItem.bucket === 'follow-up' ? 'waiting' : selectedItem.bucket) : null },
+    };
+    return entityCommands(entity)
+      .filter(c => c.id !== 'open:contact' && c.id !== 'contact.draft')
+      .map(c => ({ ...c, id: `mailbox:${c.id}`, section: `This conversation · ${entity.title}` }));
+  }, [selected?.id, selected?.name, selectedItem?.bucket]);
   const orderedThread = useMemo(
     () => selected ? [...(selected.thread || [])].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime()) : [],
     [selected],
@@ -729,7 +756,7 @@ export default function Mailbox() {
                   </div>
                 )}
 
-                {selected.repliedAt && <ReplyComposer key={selected.id} contact={selected} />}
+                {selected.repliedAt && <ReplyComposer key={selected.id} contact={selected} autoOpen={composeFor === selected.id} />}
 
                 {orderedThread.length === 0 && selected.lastSentAt && (
                   <div className="mailbox-bubble outbound">

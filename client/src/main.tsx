@@ -11,6 +11,9 @@ import { NotificationProvider } from './context/NotificationContext';
 import { PulseProvider } from './context/PulseContext';
 import InterviewReminders from './components/InterviewReminders';
 import IdlePauseModal from './components/IdlePauseModal';
+import { PaletteProvider } from './components/palette/PaletteContext';
+import CommandPalette from './components/palette/CommandPalette';
+import PaletteHint from './components/palette/PaletteHint';
 import ErrorBoundary from './components/ErrorBoundary';
 import { installGlobalIssueHandlers } from './lib/issueReporter';
 import './styles/pages.css';
@@ -30,15 +33,21 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <PulseProvider>
               <ActionQueueProvider>
                 <NotificationProvider>
+                {/* The command palette (⌘K): inside every data provider so its commands can
+                    use them, outside the routes so it isn't rebuilt on each page. */}
+                <PaletteProvider>
                 <ErrorBoundary>
                   <App />
                 </ErrorBoundary>
+                <CommandPalette />
+                <PaletteHint />
                 {/* Sibling of <App /> so it survives client-side navigation. It
                     opens at most once a day, for urgent items you haven't seen
                     (InterviewContext keeps that memory in localStorage). */}
                 <InterviewReminders />
                 {/* After InterviewReminders, so it sits on top when both open. */}
                 <IdlePauseModal />
+                </PaletteProvider>
                 </NotificationProvider>
               </ActionQueueProvider>
               </PulseProvider>

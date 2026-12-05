@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { companyHref } from '../lib/companyLink';
 import Layout from '../components/Layout';
 import Avatar from '../components/Avatar';
@@ -39,6 +39,9 @@ import {
   LEAD_BADGE_CLASS, LEAD_STATUS_LABELS,
   type PreviewRow, type PreviewSummary,
 } from '../lib/leads';
+import { useDataChanged } from '../hooks/useDataChanged';
+import { usePageCommands } from '../components/palette/PaletteContext';
+import { entityCommands } from '../components/palette/commands';
 
 const PAGE_SIZE = 25;
 
@@ -120,6 +123,21 @@ export default function Leads() {
     app.loadTemplates().catch(() => { /* the modal shows the empty state */ });
     scrapeStatusApi().then(s => setLiScreenUrl(s.worker.screenUrl || '')).catch(() => { /* no button */ });
   }, []);
+
+  // ⌘K with a lead open offers that lead's actions first.
+  usePageCommands(() => {
+    if (!detail) return null;
+    const entity = {
+      type: 'lead' as const, id: detail.id, title: detail.authorName || detail.email || detail.company || 'Lead',
+      subtitle: detail.company || '', meta: { email: detail.email || '', company: detail.company || '', status: detail.status },
+    };
+    return entityCommands(entity)
+      .filter(c => c.id !== 'open:lead')
+      .map(c => ({ ...c, id: `leads:${c.id}`, section: `This lead · ${entity.title}` }));
+  }, [detail?.id, detail?.status]);
+
+  // A lead deleted, or a source run started, from the command palette.
+  useDataChanged(['lead'], () => { reload().catch(() => {}); });
 
   const resetPage = () => setPage(1);
 
@@ -353,6 +371,23 @@ export default function Leads() {
     setSelected(new Set([lead.id]));
     setMoveOpen(true);
   };
+
+  // ?open=<id> opens that lead (the command palette, a link); &move=1 goes straight
+  // to Move to outreach. Waits for the list, then drops the params so a refresh or
+  // closing the modal doesn't reopen it.
+  const [params, setParams] = useSearchParams();
+  const openParam = params.get('open');
+  useEffect(() => {
+    if (!openParam || loading) return;
+    const lead = leads.find(l => l.id === openParam);
+    if (lead) {
+      if (params.get('move') === '1') moveOne(lead); else setDetail(lead);
+    } else {
+      toast('That lead is no longer here — it may have been deleted.', 'info');
+    }
+    setParams(p => { const n = new URLSearchParams(p); n.delete('open'); n.delete('move'); return n; }, { replace: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openParam, loading, leads]);
 
   // ── Render ────────────────────────────────────────────────────────────────
 

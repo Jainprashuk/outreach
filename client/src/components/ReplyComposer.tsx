@@ -25,10 +25,11 @@ const quickReplies = (firstName: string, sender: string) => {
   ];
 };
 
-export default function ReplyComposer({ contact }: { contact: Contact }) {
+/** `autoOpen`: start with the composer open (the palette's "Draft reply" → /mailbox?compose=1). */
+export default function ReplyComposer({ contact, autoOpen = false }: { contact: Contact; autoOpen?: boolean }) {
   const app = useApp();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
   const [note, setNote] = useState('');
   const [body, setBody] = useState('');
   const hasResume = !!app.sender.resume;

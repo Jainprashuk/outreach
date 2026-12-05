@@ -18,6 +18,7 @@ const FEATURES: Array<{ key: AiFeature; label: string; hint: string }> = [
   { key: 'naukri', label: 'Naukri answers', hint: 'Drafting answers to Naukri screening questions from the resume' },
   { key: 'applynote', label: 'Application messages', hint: 'The message / open answers written for one job application (Cutshort, Wellfound)' },
   { key: 'profilecard', label: 'Profile card', hint: 'Filling a profile card section from the resume' },
+  { key: 'command', label: 'Ask (⌘K)', hint: 'Turning a typed command into proposed actions' },
   { key: 'other', label: 'Other', hint: 'Calls made without a feature label (scripts, tests)' },
 ];
 const featureLabel = (f: string) => FEATURES.find(x => x.key === f)?.label || f;

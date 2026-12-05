@@ -117,6 +117,28 @@ async function main() {
       status === 404 ? ok(`GET ${path} -> 404`) : bad(`GET ${path} -> ${status} (expected 404)`);
     }
 
+    // 2b. The command palette's search (routes/search.js) reads every kind of record.
+    console.log('\nCommand palette search:');
+    {
+      const planted = new Set(Object.values(ids));
+      const { status, body } = await api('/api/search?q=intruder&limit=20');
+      const leaked = (body?.results || []).filter(r => planted.has(r.id) || /intruder/i.test(`${r.title} ${r.subtitle}`));
+      status !== 200 ? bad(`/api/search -> ${status} (expected 200)`)
+        : leaked.length ? bad(`/api/search leaked ${leaked.map(r => r.type).join(', ')}`)
+        : ok('/api/search finds none of the intruder\'s rows');
+      const targets = [
+        ['contact', 'q=Intruder'], ['lead', 'q=Intruder'], ['interview', 'company=Intruder'], ['campaign', 'q=Intruder'],
+      ];
+      for (const [type, qs] of targets) {
+        const r = await api(`/api/search/targets?type=${type}&${qs}`);
+        const hit = (r.body?.ids || []).some(id => planted.has(id));
+        r.status === 200 && !hit ? ok(`/api/search/targets ${type} hides the intruder's rows`)
+          : bad(`/api/search/targets ${type} -> ${r.status}${hit ? ' and LEAKED a row' : ''}`);
+      }
+      const op = await api('/api/search/targets?type=contact&company[$ne]=x');
+      op.status === 200 ? ok('/api/search/targets ignores operator-shaped filters') : bad(`/api/search/targets operator filter -> ${op.status}`);
+    }
+
     // 3. Writes must not reach another tenant's row.
     console.log('\nWrites by id:');
     const writeChecks = [
